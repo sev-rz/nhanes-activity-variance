@@ -161,6 +161,12 @@ B1, the course's scalar random-intercept model, is fitted by REML to each day's 
 
 All intervals come from 1,000 bootstrap resamples of participants (seed 20261208), the same resamples for every quantity, so intervals of ratios and differences are paired. Because each participant's share of the moment estimators is stored, a resample is a weighted average and takes milliseconds; a participant drawn twice counts as two people. The 1,000 REML refits of B1 run on 8 processes. The full notebook ran in 11 to 12 minutes on an Apple M5 laptop with 16 GB of memory, so no cluster or GPU was needed. The bootstrap ignores the NHANES survey design, so the intervals describe the analysed sample.
 
+\subsection{After the analysis: the weekday--weekend extension}
+
+\textbf{Decision.} After V1 and V2 failed, the person effect was allowed to differ between weekdays and weekends (post hoc, after the student's approval). \textbf{Alternatives}: report the failure only as a limitation; or a model with serial correlation between days. \textbf{Why this one}: it follows directly from the diagnosis, it uses the course material on day type (week 5, slide 37; ``Working with accelerometer data'', slide 26) and the same moment method, and it answers a clear question: how alike are a person's weekdays and weekends? The prediction uses the course shrinkage (week 5, slide 11) written for two day types, $a=\Sigma^{-1}c$. \textbf{Check before use}: on simulated data with a known weekday--weekend correlation of 0.6, the code recovered 0.58--0.59, and V1 and V2 were on target (gap $-0.002$ to $-0.003$; ratios 1.005--1.017), while the one-effect model failed V1 ($-0.03$), the same pattern as in the real data.
+
+\textbf{Result.} The correlation is \extRho{} for the daily mean and \extRhoMin{} at \extRhoMinTime: weekend mornings are personal. The weekend last-day error ratio fell from \extVTwoOldWeekend{} to \extVTwoWeekend, the typical-week reliability stayed at \extRsevenWeek, but V1 and V2 still miss their rules. The remaining cause is serial: days close in time are more alike, which neither model includes.
+
 \section{Experiments that were run}
 
 \begin{table}[H]
@@ -185,6 +191,8 @@ All intervals come from 1,000 bootstrap resamples of participants (seed 20261208
     Full run & Results in the report & -- \\
     Code review & No code error (estimators equal brute force to $3\times10^{-16}$); V1 and V2 failures follow the weekend & Post-hoc weekend check \\
     Post-hoc weekend check (\nSeven{} people with 7 days) & V2 passes for weekday last days, fails for weekend ones; V1 passes when each half has a weekend day & Reported as a finding; earlier ``serial dependence'' explanation corrected \\
+    Simulation of the extension & Known correlation 0.6 recovered; V1 and V2 on target & Extension accepted \\
+    Weekday--weekend extension & Correlation \extRho{} (\extRhoMin{} in the morning); weekend error ratio \extVTwoOldWeekend{} $\to$ \extVTwoWeekend & Reported; serial part remains \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -226,6 +234,13 @@ All intervals come from 1,000 bootstrap resamples of participants (seed 20261208
   \includegraphics[width=\linewidth]{fig5_validation.pdf}
 \end{figure}
 
+\textbf{Figure 6 (extension).} Panel a: the correlation between a person's weekday and weekend effects in each half hour. It is close to 1 in the evening and lowest in the early morning, where people differ in how much later they get up at the weekend. Panel b: the last-day error ratio of the shrunken personal mean, one person effect (grey) against weekday and weekend effects (blue). The extension fixes the weekend bar; neither model reaches the grey band, because days close in time are more alike.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig6_extension.pdf}
+\end{figure}
+
 \section{The results in one table}
 
 \begin{table}[H]
@@ -248,6 +263,8 @@ All intervals come from 1,000 bootstrap resamples of participants (seed 20261208
     V3: largest share difference; person PC1 $|\cos|$ & \vThreePerson; \vThreeCosPerson, passed \\
     B1 (REML) person / day variance relative to the curve model & \bOneRatioB{} / \bOneRatioU \\
     Post hoc: own-mean error, weekday vs weekend last day & \vTwoWdRaw{} vs \vTwoWeRaw \\
+    Extension: weekday--weekend correlation, daily mean / lowest & \extRho{} / \extRhoMin{} at \extRhoMinTime \\
+    Extension: 7-day reliability of a typical week & \extRsevenWeek{} [\extRsevenWeekLo, \extRsevenWeekHi] \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -259,7 +276,7 @@ All intervals come from 1,000 bootstrap resamples of participants (seed 20261208
   \item \emph{Why not fit a mixed model with REML?} The full model has two $48\times48$ covariance matrices; REML for that is heavy and its intervals would need another method. The moment estimators are averages, so they are exact for the bootstrap and easy to explain. REML is used where the course uses it, in the scalar baseline B1, and it agrees with the curve model's level parts within 4--7\%.
   \item \emph{Can a covariance estimate be negative?} Yes, a moment estimate of a covariance matrix need not be positive definite. Negative eigenvalues are set to zero before the shapes are drawn; the diagonal variances were all positive.
   \item \emph{Why does the day share change with the bin width but the person share not?} The bin decides where movement inside the bin goes: with short bins it stays in the day level, with long bins it becomes minute variation. The person level is an average over all of a person's days and is not affected.
-  \item \emph{Why do V1 and V2 fail, and does that make the results wrong?} Mainly because of the weekend. The model removes the population's weekend mean but assumes a person's weekend days are as close to their weekdays as their weekdays are to each other; people differ in how their weekends differ. Because the recordings start on some weekdays more often than on others, the held-out last day is a weekend day for \lastWeekendPct\% of people (\otherWeekendPct\% of other days), and the predictions fail only for those (\vTwoWeRaw{} against \vTwoWdRaw). V1 fails only when both weekend days fall in one half. A smaller serial decline remains between weekdays. The estimates still describe an average day of a typical week correctly; a model with separate weekday and weekend person effects is the next step. An earlier draft blamed serial dependence alone and quoted a post-hoc reliability of 0.77; the code review showed that this number mixed groups of people, and it was removed.
+  \item \emph{Why do V1 and V2 fail, and does that make the results wrong?} Mainly because of the weekend. The model removes the population's weekend mean but assumes a person's weekend days are as close to their weekdays as their weekdays are to each other; people differ in how their weekends differ. Because the recordings start on some weekdays more often than on others, the held-out last day is a weekend day for \lastWeekendPct\% of people (\otherWeekendPct\% of other days), and the predictions fail only for those (\vTwoWeRaw{} against \vTwoWdRaw). V1 fails only when both weekend days fall in one half. A smaller serial decline remains between weekdays. The estimates still describe an average day of a typical week correctly. The extension with separate weekday and weekend person effects confirms this: the correlation of the two is \extRho, lowest in the early morning, it fixes most of the weekend error and leaves the typical-week reliability at \extRsevenWeek. The remaining failure is serial, which only repeated weeks or a model with correlated days could address. An earlier draft blamed serial dependence alone and quoted a post-hoc reliability of 0.77; the code review showed that this number mixed groups of people, and it was removed.
   \item \emph{Why is the reliability of the daily mean high when the person share is only 20\%?} Averaging over 48 half hours removes most of the timing variation, which is the part that changes from day to day, and averaging over 7 days divides the remaining day variance by 7.
   \item \emph{What is the clinical meaning?} A daily total is a reliable personal measure after about 3 days, but it misses most of what distinguishes people, their timing. A study that uses the timing of activity, for example as a circadian marker, needs more than the 7 days NHANES collected.
   \item \emph{Why no survey weights?} The question is about the structure of variation, not a population prevalence. Weights were listed as optional; the intervals describe the analysed sample.

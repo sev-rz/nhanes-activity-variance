@@ -149,17 +149,30 @@ def main() -> None:
             f"({n['vTwoWdRaw']}); when it is a weekend day it makes {n['vTwoWeRaw']} times the expected error. V1 passes "
             f"when each half holds a weekend day (gap {n['vOneSplitGap']}) and fails when both fall in one half "
             f"(gap {n['vOneTogetherGap']}). A smaller serial decline remains between weekdays, {n['lagWWDrop']}% from lag 1 "
-            "to lag 6. Next step: separate weekday and weekend person effects."
+            "to lag 6. The next slide allows separate weekday and weekend person effects."
+        ),
+    )
+    d.statement(
+        "Weekend mornings follow a personal pattern",
+        image=str(FIGURES / "slide_weekend_rho.png"),
+        notes=(
+            "Extension, post hoc: the person effect may differ between weekdays and weekends, estimated with the same "
+            "moments, and the last day is predicted with the course shrinkage written for two day types. The correlation "
+            f"between a person's weekday and weekend effects is {n['extRho']} for the daily mean but only {n['extRhoMin']} "
+            f"at {n['extRhoMinTime']}: people differ in how much later they get up at the weekend. The extension cuts the "
+            f"weekend last-day error ratio from {n['extVTwoOldWeekend']} to {n['extVTwoWeekend']} and keeps the typical-week "
+            f"reliability at {n['extRsevenWeek']}. V1 and V2 still miss their rules because days close in time are more "
+            "alike, which neither model includes."
         ),
     )
     d.bullets(
         "Limits of what one week can show",
-        ["Night zeros: device idle mode", "Missing minutes double at night", "No person-specific weekend effect", "Sample, not population"],
+        ["Night zeros: device idle mode", "Missing minutes double at night", "Nearby days more alike", "Sample, not population"],
         image=str(FIGURES / "slide_missing.png"),
         notes=(
             "MIMS is zero at night largely because the device stops recording movement to save battery. Unusable minutes "
-            "are about 9% at night against 4% at midday. The model has no person-specific weekend effect, and NHANES has one "
-            "week per person, so a state that lasts a few days cannot be separated from a trait. The bootstrap ignores the survey design, so results describe this sample. The bin width "
+            "are about 9% at night against 4% at midday. Days close in time are more alike, and NHANES has one week per "
+            "person, so a state that lasts a few days cannot be separated from a trait. The bootstrap ignores the survey design, so results describe this sample. The bin width "
             "moves variance between day and minute levels, but not the person share or the reliability of the daily mean."
         ),
     )

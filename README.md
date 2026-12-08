@@ -10,7 +10,7 @@
   - H1: one day is a poor measure of a person's half-hour activity. The mean reliability is 0.29.
   - H2: seven days are enough for the daily mean. The reliability is 0.91, and 2.7 days would reach 0.8.
   - H3: knowing a person's timing pattern lowers the error of predicting their last day by 15%, compared with knowing only their level.
-- Two validation checks fail, and a post-hoc analysis shows why. A person's weekend days differ from their weekdays in a person-specific way that the model does not allow for. In people with 7 valid days, the last day is predicted within 2% of the model's expected error when it is a weekday, but with 34% more error when it is a weekend day. Days close in time are also slightly more alike. The next step is a model with separate weekday and weekend person effects.
+- Two validation checks fail, and a post-hoc analysis shows why. A person's weekend days differ from their weekdays in a person-specific way that the model does not allow for. In people with 7 valid days, the last day is predicted within 2% of the model's expected error when it is a weekday, but with 34% more error when it is a weekend day. A post-hoc extension with separate weekday and weekend person effects puts the correlation of the two at 0.88 for the daily mean and 0.61 in the early morning, fixes most of the weekend error and leaves the typical-week reliability at 0.913. Days close in time are also more alike, which neither model includes, so V1 and V2 still miss their rules.
 
 Author: Sevinch Rakhmon-Zoda (ORCID [0009-0009-5944-4320](https://orcid.org/0009-0009-5944-4320)). Instructor: Marcos Matabuena.
 

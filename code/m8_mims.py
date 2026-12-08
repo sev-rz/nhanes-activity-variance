@@ -961,6 +961,213 @@ def weekend_diagnostics(cohort: Cohort, settings: Settings, weights: np.ndarray)
 
 
 # ---------------------------------------------------------------------------------------
+# 7b. Extension (post hoc): separate weekday and weekend person effects
+# ---------------------------------------------------------------------------------------
+
+PAIR_TYPES = ("same_weekday", "same_weekend", "weekday_weekday", "weekend_weekend", "weekday_weekend")
+
+
+@dataclass
+class TypeMoments:
+    """Each participant's mean products of residual bin vectors, by day type.
+
+    Keys of values and available (see PAIR_TYPES): same_weekday and same_weekend use one day
+    with itself; weekday_weekday and weekend_weekend use two different days of that type;
+    weekday_weekend uses a weekday with a weekend day. Arrays are (n_people, K, K), or
+    (n_people, K) when only the diagonal (one bin with itself) is kept.
+    """
+
+    values: dict
+    available: dict
+
+
+def type_moments(bins: Bins, starts: np.ndarray, weekend: np.ndarray, diagonal_only: bool = False) -> TypeMoments:
+    """Moment pieces of the extended model, in which b_i(k) differs between weekdays and weekends."""
+    n_people, n_bins = len(starts) - 1, bins.mean.shape[1]
+    shape = (n_people, n_bins) if diagonal_only else (n_people, n_bins, n_bins)
+    values = {key: np.zeros(shape, np.float32) for key in PAIR_TYPES}
+    available = {key: np.zeros(shape, np.float32) for key in PAIR_TYPES}
+    x_all = np.nan_to_num(bins.mean)
+    m_all = (~np.isnan(bins.mean)).astype(np.float64)
+
+    def products(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        return (a * b).sum(axis=0) if diagonal_only else a.T @ b
+
+    def outer(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        return a * b if diagonal_only else np.outer(a, b)
+
+    def store(key: str, i: int, total: np.ndarray, count: np.ndarray) -> None:
+        values[key][i] = np.divide(total, count, out=np.zeros_like(total), where=count > 0.5)
+        available[key][i] = count > 0.5
+
+    for i in range(n_people):
+        rows = slice(starts[i], starts[i + 1])
+        x, m, is_weekend = x_all[rows], m_all[rows], weekend[rows]
+        parts = {}
+        for name, select in (("weekday", ~is_weekend), ("weekend", is_weekend)):
+            xs, ms = x[select], m[select]
+            same, same_n = products(xs, xs), products(ms, ms)
+            parts[name] = (xs.sum(axis=0), ms.sum(axis=0))
+            store(f"same_{name}", i, same, same_n)
+            total, count = parts[name]
+            store(f"{name}_{name}", i, outer(total, total) - same, outer(count, count) - same_n)
+        (total_d, count_d), (total_e, count_e) = parts["weekday"], parts["weekend"]
+        store("weekday_weekend", i, outer(total_d, total_e), outer(count_d, count_e))
+    return TypeMoments(values, available)
+
+
+def type_covariances(moments: TypeMoments, weights: np.ndarray) -> dict[str, np.ndarray]:
+    """Weighted moment estimates of every pair type; arrays (B, K, K) or (B, K), NaN without data."""
+    weights = np.atleast_2d(weights).astype(np.float64)
+    out = {}
+    for key in PAIR_TYPES:
+        values, available = moments.values[key], moments.available[key]
+        n_people = len(values)
+        numerator = weights @ values.reshape(n_people, -1)
+        denominator = weights @ available.reshape(n_people, -1)
+        estimate = np.full(numerator.shape, np.nan)
+        np.divide(numerator, denominator, out=estimate, where=denominator > 0)
+        out[key] = estimate.reshape((len(weights),) + values.shape[1:])
+    out["day_weekday"] = out["same_weekday"] - out["weekday_weekday"]
+    out["day_weekend"] = out["same_weekend"] - out["weekend_weekend"]
+    return out
+
+
+def extension_summary(c_bin: dict[str, np.ndarray], c_day: dict[str, np.ndarray]) -> dict:
+    """Quantities of the extended model from one set of estimates.
+
+    c_bin: per-bin (diagonal) covariances, arrays (K,); c_day: the same for residual daily
+    means, arrays (1,), which are on the scale that V1 correlates. rho: correlation of a
+    person's weekday and weekend effects; R7_week: reliability of a mean of 5 weekdays and
+    2 weekend days for the person's typical week, weighted 5/7 and 2/7.
+    """
+    level = {key: float(c_day[key][0]) for key in ("weekday_weekday", "weekend_weekend", "weekday_weekend", "day_weekday", "day_weekend")}
+    p_ww, p_ee, p_we = level["weekday_weekday"], level["weekend_weekend"], level["weekday_weekend"]
+    person_week = (25 * p_ww + 4 * p_ee + 20 * p_we) / 49
+    noise_week = (5 * level["day_weekday"] + 2 * level["day_weekend"]) / 49
+    return {
+        **{f"level_{key}": value for key, value in level.items()},
+        "rho_level": p_we / np.sqrt(p_ww * p_ee),
+        "rho_bin": c_bin["weekday_weekend"] / np.sqrt(c_bin["weekday_weekday"] * c_bin["weekend_weekend"]),
+        "R7_week": person_week / (person_week + noise_week),
+    }
+
+
+def typed_last_day_errors(c: dict[str, np.ndarray], held: LastDay, last_weekend: np.ndarray, own: dict[str, np.ndarray], weights: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Observed and expected squared error of the extended shrinkage predictor, each (K,) per group.
+
+    The held-out residual bin mean of a day of type t is predicted from the person's weekday
+    mean and weekend mean with the best linear weights a = S^-1 c, the course shrinkage w_D
+    written for two day types. c holds diagonal covariances (K,) from the training days.
+    Returns, for each bin (K,), the weighted sums over participants of the observed squared
+    error, of the expected squared error, and of the weights.
+    """
+    c_ww, c_ee, c_we = c["weekday_weekday"], c["weekend_weekend"], c["weekday_weekend"]
+    u_w, u_e = c["day_weekday"], c["day_weekend"]
+    n_w, n_e = own["weekday_days"], own["weekend_days"]
+    s11 = c_ww + u_w / np.maximum(n_w, 1)
+    s22 = c_ee + u_e / np.maximum(n_e, 1)
+    target_w = np.where(last_weekend[:, None], c_we, c_ww)
+    target_e = np.where(last_weekend[:, None], c_ee, c_we)
+    target_var = np.where(last_weekend[:, None], c_ee + u_e, c_ww + u_w)
+    both = n_e > 0
+    det = s11 * s22 - c_we**2
+    a_w = np.where(both, (s22 * target_w - c_we * target_e) / det, target_w / s11)
+    a_e = np.where(both, (s11 * target_e - c_we * target_w) / det, 0.0)
+    prediction = a_w * np.nan_to_num(own["weekday_mean"]) + a_e * np.nan_to_num(own["weekend_mean"])
+    expected = target_var - a_w * target_w - a_e * target_e
+    usable = ~np.isnan(held.y) & (n_w > 0)
+    w = weights[:, None] * usable
+    observed = (w * np.nan_to_num((held.y - prediction) ** 2)).sum(axis=0)
+    return observed, (w * expected).sum(axis=0), w.sum(axis=0)
+
+
+def resample(estimates: dict[str, np.ndarray], b: int) -> dict[str, np.ndarray]:
+    """The b-th resample of every array in a dict of stacked estimates."""
+    return {key: value[b] for key, value in estimates.items()}
+
+
+def weekend_extension(fit: Fit, cohort: Cohort, weights: np.ndarray, chunk: int = 50) -> dict:
+    """Post hoc: refit with separate weekday and weekend person effects and rerun V1 and V2.
+
+    Returns the full-sample results and their bootstrap samples (same `weights` as elsewhere).
+    """
+    weekend = cohort.weekend
+    daily = day_means(fit.bins)
+    day_bins = Bins(fit.bins.width, daily[:, None], np.zeros((len(daily), 1)), np.ones((len(daily), 1)))
+    bin_moments = type_moments(fit.bins, cohort.starts, weekend, diagonal_only=True)
+    day_moments = type_moments(day_bins, cohort.starts, weekend, diagonal_only=True)
+    pooled_day = participant_moments(day_bins, cohort.starts)
+    held = last_day_split(fit.bins, cohort.starts)
+    last = cohort.starts[1:] - 1
+    last_weekend = weekend[last]
+    train_rows = np.ones(len(weekend), bool)
+    train_rows[last] = False
+    train_starts = cohort.starts - np.arange(len(cohort.starts))
+    train_bins = Bins(fit.bins.width, fit.bins.mean[train_rows], fit.bins.ss[train_rows], fit.bins.n[train_rows])
+    train_weekend = weekend[train_rows]
+    train_moments = type_moments(train_bins, train_starts, train_weekend, diagonal_only=True)
+    own = {}
+    for name, select in (("weekday", ~train_weekend), ("weekend", train_weekend)):
+        observed = ~np.isnan(train_bins.mean) & select[:, None]
+        days = np.add.reduceat(observed, train_starts[:-1], axis=0).astype(float)
+        total = np.add.reduceat(np.where(observed, train_bins.mean, 0), train_starts[:-1], axis=0)
+        own[f"{name}_days"], own[f"{name}_mean"] = days, np.divide(total, days, out=np.full(total.shape, np.nan), where=days > 0)
+
+    # V1 with day types: each half's composition of weekdays and weekend days
+    halves = split_half(daily, cohort.starts)
+    counts = np.zeros((cohort.n_people, 2, 2))  # half, (weekday, weekend)
+    for i in range(cohort.n_people):
+        flags = weekend[cohort.starts[i] : cohort.starts[i + 1]]
+        half = len(flags) // 2
+        counts[i, 0] = [(~flags[:half]).sum(), flags[:half].sum()]
+        counts[i, 1] = [(~flags[half:]).sum(), flags[half:].sum()]
+
+    def v1_prediction(level: dict, w: np.ndarray) -> float:
+        p_ww, p_ee, p_we = level["level_weekday_weekday"], level["level_weekend_weekend"], level["level_weekday_weekend"]
+        d_w, d_e = level["level_day_weekday"], level["level_day_weekend"]
+        (w1, e1), (w2, e2) = counts[:, 0].T, counts[:, 1].T
+        n1, n2 = w1 + e1, w2 + e2
+        var1 = (w1**2 * p_ww + e1**2 * p_ee + 2 * w1 * e1 * p_we + w1 * d_w + e1 * d_e) / n1**2
+        var2 = (w2**2 * p_ww + e2**2 * p_ee + 2 * w2 * e2 * p_we + w2 * d_w + e2 * d_e) / n2**2
+        cov = (w1 * w2 * p_ww + e1 * e2 * p_ee + (w1 * e2 + e1 * w2) * p_we) / (n1 * n2)
+        share = w / w.sum()
+        return float((share @ cov) / np.sqrt((share @ var1) * (share @ var2)))
+
+    def one_run(c_bin: dict, c_day: dict, c_train: dict, old_person: np.ndarray, old_day: np.ndarray, w: np.ndarray) -> dict:
+        summary = extension_summary(c_bin, c_day)
+        result = {**summary, "v1_observed": weighted_correlation(halves.first, halves.second, w), "v1_predicted": v1_prediction(summary, w)}
+        result["v1_gap"] = result["v1_observed"] - result["v1_predicted"]
+        for name, group in (("weekday", ~last_weekend), ("weekend", last_weekend), ("all", np.ones(len(last_weekend), bool))):
+            observed, expected, total = typed_last_day_errors(c_train, held, last_weekend, own, w * group)
+            old_observed, old_expected = last_day_errors(old_person, old_day, held, w * group)
+            result[f"v2_ratio_{name}"] = observed.sum() / expected.sum()
+            result[f"v2_ratio_iii_{name}"] = old_observed[2].sum() / old_expected[2].sum()
+            result[f"error_vs_iii_{name}"] = (observed / total).sum() / old_observed[2].sum()
+        return result
+
+    ones = np.ones(cohort.n_people)
+    old_person, old_day, _ = covariances(held.train, ones)
+    full = one_run(*(resample(type_covariances(mom, ones), 0) for mom in (bin_moments, day_moments, train_moments)), old_person[0], old_day[0], ones)
+    full["people_last_weekend"] = int(last_weekend.sum())
+    person_day, day_day, _ = covariances(pooled_day, ones)  # daily-mean scale, all day pairs pooled
+    same = {"level_weekday_weekday": person_day[0, 0, 0], "level_weekend_weekend": person_day[0, 0, 0], "level_weekday_weekend": person_day[0, 0, 0],
+            "level_day_weekday": day_day[0, 0, 0], "level_day_weekend": day_day[0, 0, 0]}
+    full["v1_predicted_no_interaction"] = v1_prediction(same, ones)
+    full["v1_gap_no_interaction"] = full["v1_observed"] - full["v1_predicted_no_interaction"]
+    collected: dict[str, list] = {}
+    for start in range(0, len(weights), chunk):
+        block = weights[start : start + chunk]
+        c_bin, c_day, c_train = (type_covariances(mom, block) for mom in (bin_moments, day_moments, train_moments))
+        o_person, o_day, _ = covariances(held.train, block)
+        for b in range(len(block)):
+            result = one_run(resample(c_bin, b), resample(c_day, b), resample(c_train, b), o_person[b], o_day[b], block[b])
+            for key, value in result.items():
+                collected.setdefault(key, []).append(value)
+    return {"full": full, "boot": {key: np.asarray(values) for key, values in collected.items()}}
+
+
+# ---------------------------------------------------------------------------------------
 # 8. Sensitivity analyses
 # ---------------------------------------------------------------------------------------
 
@@ -1227,6 +1434,55 @@ def figure_validation(validation: dict, replication_result: dict, weekend_diag: 
     plt.close(figure)
 
 
+def figure_extension(extension: dict, path: Path, slide: bool = False) -> None:
+    """Figure 6: weekday-weekend correlation of person effects by time of day, and V2 by day type.
+
+    slide=True draws panel a alone with 18 pt text, for the defense slides.
+    """
+    import matplotlib
+    import matplotlib.pyplot as plt
+
+    full, boot = extension["full"], extension["boot"]
+    rho = full["rho_bin"]
+    hours = bin_hours(len(rho))
+    low, high = interval(boot["rho_bin"])
+    style = {"font.size": 18, "axes.labelsize": 18, "xtick.labelsize": 18, "ytick.labelsize": 18, "legend.fontsize": 18, "lines.linewidth": 3} if slide else {}
+    with matplotlib.rc_context(style):
+        figure, axes = plt.subplots(1, 1 if slide else 2, figsize=(10, 5.4) if slide else (7.2, 2.6))
+        ax = axes if slide else axes[0]
+        ax.fill_between(hours, low, high, color=COLORS["person"], alpha=0.25, lw=0)
+        ax.plot(hours, rho, color=COLORS["person"], lw=3 if slide else 1.3, label="weekday-weekend correlation")
+        ax.axhline(1, color="black", lw=0.8, ls="--", label="no person-specific weekend effect")
+        hour_axis(ax, step=6)
+        ax.set_ylim(0.4, 1.05)
+        ax.set_ylabel("correlation of person effects")
+        ax.legend(loc="lower right")
+        if slide:
+            figure.tight_layout()
+            figure.savefig(path.with_suffix(".png"), dpi=200)
+            plt.close(figure)
+            return
+        ax.set_title("a  A person's weekdays and weekends", loc="left")
+        ax = axes[1]
+        groups = (("weekday", "weekday last day"), ("weekend", "weekend last day"))
+        for g, (name, label) in enumerate(groups):
+            for s, (key, model, color) in enumerate((("v2_ratio_iii", "one person effect", COLORS["minute"]), ("v2_ratio", "weekday and weekend effects", COLORS["person"]))):
+                value = full[f"{key}_{name}"]
+                lo, hi = interval(boot[f"{key}_{name}"])
+                ax.bar(g + (s - 0.5) * 0.38, value, width=0.36, color=color, yerr=[[value - lo], [hi - value]], capsize=2, label=model if g == 0 else None)
+        ax.axhspan(0.95, 1.05, color="black", alpha=0.06, lw=0)
+        ax.axhline(1, color="black", lw=0.5)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels([label for _, label in groups])
+        ax.set_ylim(0.9, max(1.3, ax.get_ylim()[1]))
+        ax.set_ylabel("observed / expected error")
+        ax.set_title("b  V2 for the shrunken personal mean", loc="left")
+        ax.legend(loc="upper left", fontsize=6)
+        figure.tight_layout()
+        save_figure(figure, path)
+        plt.close(figure)
+
+
 def figure_slides(cohort: Cohort, fit: Fit, boot: dict, validation: dict, missing: pd.Series, out_dir: Path) -> None:
     """Single-panel versions of the main figures with 18 pt text, for the defense slides."""
     import matplotlib
@@ -1472,6 +1728,27 @@ def report_numbers(results: dict) -> dict[str, str]:
             put(f"lag{tag}{word}Hi", lag["high"][index], 3)
     put("lagWWDrop", 1 - wk["lag_weekday_weekday"]["cov"][5] / wk["lag_weekday_weekday"]["cov"][0], 0, 100)
     put("lagAllPairs", wk["lag_all_pairs"], 3)
+
+    ext = results["extension"]
+    for name, key in (("Rho", "rho_level"), ("RsevenWeek", "R7_week")):
+        put(f"ext{name}", ext[key]["estimate"], 2 if name == "Rho" else 3)
+        put(f"ext{name}Lo", ext[key]["low"], 2 if name == "Rho" else 3)
+        put(f"ext{name}Hi", ext[key]["high"], 2 if name == "Rho" else 3)
+    rho_bin = np.asarray(ext["rho_bin"], dtype=float)
+    k = int(np.nanargmin(rho_bin))
+    put("extRhoMin", rho_bin[k])
+    minute = k * (1440 // len(rho_bin))
+    numbers["extRhoMinTime"] = f"{minute // 60:02d}:{minute % 60:02d}"
+    put("extRhoEvening", float(np.nanmean(rho_bin[(20 * 60) // (1440 // len(rho_bin)):])))
+    for tag in ("weekday", "weekend", "all"):
+        word = tag.capitalize()
+        put(f"extVTwo{word}", ext[f"v2_ratio_{tag}"]["estimate"])
+        put(f"extVTwoOld{word}", ext[f"v2_ratio_iii_{tag}"]["estimate"])
+        put(f"extGain{word}", 1 - ext[f"error_vs_iii_{tag}"]["estimate"], 1, 100)
+    put("extVOneGap", ext["v1_gap"]["estimate"], 3)
+    put("extVOneGapLo", ext["v1_gap"]["low"], 3)
+    put("extVOneGapHi", ext["v1_gap"]["high"], 3)
+    put("extVOneGapSame", ext["v1_gap_no_interaction"]["estimate"], 3)
 
     rows = {"main analysis": "Main", "S1: waking minutes only": "SOne", "S3: at least 3 valid days": "SThreeDays",
             "S3: 8 h of wake wear per day": "SThreeHours", "S2: 10-minute bins": "STwoTen", "S2: 60-minute bins": "STwoSixty"}
