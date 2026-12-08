@@ -111,7 +111,7 @@ def main() -> None:
         ),
     )
     d.statement(
-        f"Knowing timing predicts the last day {n['HthreeGain']}% better",
+        f"Knowing timing cuts last-day prediction error by {n['HthreeGain']}%",
         image=str(FIGURES / "slide_last_day.png"),
         notes=(
             "Validation V2 and hypothesis H3: hold out each person's last valid day and predict it from the other days. "
