@@ -32,7 +32,7 @@ The setup needs [uv](https://docs.astral.sh/uv/) and an internet connection. It 
 git clone https://github.com/sev-rz/nhanes-activity-variance.git
 cd nhanes-activity-variance
 uv sync                                                    # Python 3.12 and the locked packages
-uv run python -I code/m8_mims.py fetch data/processed      # 276 MB of minute matrices from the release, SHA-256 checked
+uv run python -I code/m8_mims.py fetch data      # minute matrices (276 MB, SHA-256 checked) + small CDC participant files
 uv run jupyter nbconvert --to notebook --execute --inplace notebooks/m8_mims.ipynb
 ```
 

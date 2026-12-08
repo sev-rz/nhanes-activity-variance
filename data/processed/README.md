@@ -9,7 +9,7 @@ uv run python -I code/m8_mims.py build data/raw data/processed     # about 40 mi
 or downloaded ready-made from the GitHub release of this repository (276 MB):
 
 ```bash
-uv run python -I code/m8_mims.py fetch data/processed
+uv run python -I code/m8_mims.py fetch data
 ```
 
 Each file has one row per participant-day (130,186 rows, 14,693 participants) with `SEQN`, `PAXDAYM` (recording day 1-9), `PAXDAYWM` (1 Sunday to 7 Saturday) and `min_0001` to `min_1440` by clock minute (`min_0001` is 00:00-00:01). Cells outside the recording are empty.

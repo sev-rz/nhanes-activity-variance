@@ -12,7 +12,7 @@ with person covariance Cb, day covariance Cu and minute variance s2m(k), estimat
 method of moments of Di et al. (2009). The approved plan is `docs/plan/M8_plan.pdf`.
 
 Command line (the notebook runs the analysis itself):
-    python -I code/m8_mims.py fetch data/processed              # ready minute matrices, 276 MB
+    python -I code/m8_mims.py fetch data                        # ready minute matrices (276 MB) + small CDC files
     python -I code/m8_mims.py download data/raw                 # or: 10 CDC files, 17.5 GB,
     python -I code/m8_mims.py build data/raw data/processed     # then build them, about 40 min
 """
@@ -64,10 +64,13 @@ class Settings:
 # ---------------------------------------------------------------------------------------
 
 
-def download_cdc(raw_dir: Path) -> None:
-    """Download the ten NHANES 2011-2014 files used here into raw_dir, skipping files present."""
+def download_cdc(raw_dir: Path, minute_files: bool = True) -> None:
+    """Download the NHANES 2011-2014 files used here into raw_dir, skipping files present.
+
+    minute_files=False skips the two PAXMIN files (17.5 GB), which only the build step needs.
+    """
     raw_dir.mkdir(parents=True, exist_ok=True)
-    urls = [CDC_LARGE_URL.format(cycle=cycle) for cycle in CYCLES]
+    urls = [CDC_LARGE_URL.format(cycle=cycle) for cycle in CYCLES] if minute_files else []
     urls += [CDC_SMALL_URL.format(year=year, name=name, cycle=cycle) for cycle, year in CYCLES.items() for name in SMALL_FILES]
     for url in urls:
         path = raw_dir / url.rsplit("/", 1)[1]
@@ -102,6 +105,13 @@ def fetch_processed(processed_dir: Path) -> None:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if digest != expected:
             raise ValueError(f"{path}: SHA-256 {digest} differs from the release ({expected}); delete it and fetch again")
+
+
+def fetch_data(data_dir: Path) -> None:
+    """Get what the notebook needs without the CDC minute files: the processed minute matrices
+    from the GitHub release into data_dir/processed and the small CDC files into data_dir/raw."""
+    download_cdc(data_dir / "raw", minute_files=False)
+    fetch_processed(data_dir / "processed")
 
 
 def day_index(paxday_path: Path) -> pd.DataFrame:
@@ -1488,6 +1498,6 @@ if __name__ == "__main__":
     elif len(sys.argv) == 4 and sys.argv[1] == "build":
         build_minute_matrices(Path(sys.argv[2]), Path(sys.argv[3]))
     elif len(sys.argv) == 3 and sys.argv[1] == "fetch":
-        fetch_processed(Path(sys.argv[2]))
+        fetch_data(Path(sys.argv[2]))
     else:
-        raise SystemExit("usage: python -I code/m8_mims.py download RAW_DIR | build RAW_DIR PROCESSED_DIR | fetch PROCESSED_DIR")
+        raise SystemExit("usage: python -I code/m8_mims.py fetch DATA_DIR | download RAW_DIR | build RAW_DIR PROCESSED_DIR")

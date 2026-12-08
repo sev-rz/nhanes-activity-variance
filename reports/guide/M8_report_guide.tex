@@ -268,7 +268,7 @@ All intervals come from 1,000 bootstrap resamples of participants (seed 20261208
 \textbf{Rerunning everything.}
 \begin{verbatim}
 uv sync                                      # Python 3.12 environment
-uv run python -I code/m8_mims.py fetch data/processed
+uv run python -I code/m8_mims.py fetch data
 uv run jupyter nbconvert --to notebook --execute \
     --inplace notebooks/m8_mims.ipynb           # 12 minutes
 cd reports/report && tectonic M8_report.tex
