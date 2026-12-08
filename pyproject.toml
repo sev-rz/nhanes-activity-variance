@@ -1,0 +1,13 @@
+[project]
+name = "nhanes-activity-variance"
+version = "1.0.0"
+description = "Participant, day and minute variation in NHANES 2011-2014 wrist accelerometry (MIMS)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "statsmodels>=0.14",
+    "matplotlib>=3.9",
+    "nbconvert>=7.16",
+    "ipykernel>=6.29",
+]

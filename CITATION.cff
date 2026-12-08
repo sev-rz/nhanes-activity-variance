@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+type: software
+title: "Participant, day and minute variation in NHANES 2011-2014 wrist activity"
+abstract: >-
+  How much of the variation in wrist activity (MIMS) comes from differences
+  between people, between days of the same person and within a day? A
+  reproducible three-level variance decomposition with multilevel FPCA of
+  8,423 adults in NHANES 2011-2014, with reliability, validation and
+  sensitivity analyses.
+authors:
+  - family-names: "Rakhmon-Zoda"
+    given-names: "Sevinch"
+    orcid: "https://orcid.org/0009-0009-5944-4320"
+repository-code: "https://github.com/sev-rz/nhanes-activity-variance"
+license: MIT
+version: 1.0.0
+date-released: "2026-12-08"
+keywords:
+  - accelerometry
+  - NHANES
+  - MIMS
+  - variance components
+  - intraclass correlation
+  - multilevel functional principal components
+references:
+  - type: article
+    title: "Multilevel functional principal component analysis"
+    authors:
+      - family-names: "Di"
+        given-names: "Chong-Zhi"
+      - name: "and others"
+    journal: "The Annals of Applied Statistics"
+    volume: 3
+    issue: 1
+    start: 458
+    end: 488
+    year: 2009
+    doi: "10.1214/08-AOAS206"

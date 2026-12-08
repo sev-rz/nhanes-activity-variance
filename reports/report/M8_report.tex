@@ -1,0 +1,316 @@
+% Final report, course project M8. Compile: tectonic M8_report.tex
+% Every number in the text comes from ../../results/numbers.tex, written by the notebook.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{fontspec}
+\usepackage{microtype}
+\usepackage{newunicodechar}
+\newunicodechar{≤}{\ensuremath{\leq}}\newunicodechar{≥}{\ensuremath{\geq}}\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\usepackage[parfill]{parskip}
+\setlength{\parskip}{0.5\baselineskip}
+\usepackage{titlesec}
+\titleformat*{\section}{\Large\bfseries}
+\titleformat*{\subsection}{\large\bfseries}
+\titlespacing*{\section}{0pt}{1.3\baselineskip}{0.5\baselineskip}
+\titlespacing*{\subsection}{0pt}{1.0\baselineskip}{0.3\baselineskip}
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=1.4em}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[labelfont=bf,font=small,skip=6pt]{caption}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\definecolor{linkblue}{HTML}{1F4E9A}
+\usepackage[colorlinks=true, linkcolor=linkblue, citecolor=linkblue, urlcolor=linkblue]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\usepackage[numbers,sort&compress]{natbib}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\Cb}{C_b}
+\newcommand{\Cu}{C_u}
+\newcommand{\one}{\mathbf{1}}
+\graphicspath{{../../results/figures/}{assets/}}
+\input{../../results/numbers.tex}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{1cm}
+  \includegraphics[width=0.62\linewidth]{mbzuai_logo.png}\par
+  \vspace{3.2cm}
+  {\large\bfseries Statistical Methods for Digital Health\par}
+  \vspace{0.6cm}
+  {\large\bfseries Final Project Report\par}
+  \vspace{0.4cm}
+  {\LARGE Between People, Between Days, Within a Day:\\[2pt] How Wrist Activity Varies in NHANES 2011--2014\par}
+  \vspace{0.6cm}
+  {\large\bfseries Fall 2026\par}
+  \vspace{2.4cm}
+  {Project M8: multilevel structure in digital health data\par}
+  \vspace{1.2cm}
+  {Student:\par}
+  \vspace{0.3cm}
+  {Sevinch Rakhmon-Zoda\par}
+  \vspace{0.8cm}
+  {Instructor: Marcos Matabuena\par}
+\end{titlepage}
+
+\begin{abstract}
+\noindent Studies of wrist activity usually average a person's days into one typical day and treat it as a personal trait. We asked how much of the variation in minute-level activity is between people, between days of the same person and within a day, using MIMS from \nPeople{} adults in NHANES 2011--2014 (\nDays{} valid days). A three-level model with half-hour person and day effects, estimated by the method of moments, splits the variance of $\log(1+\text{MIMS})$ into a shared daily rhythm (\rhythmPct\%) and three random levels. Of the variance around the rhythm, \personPct\% (95\% CI \personPctLo--\personPctHi) was between people, \dayPct\% between days and \minutePct\% within half-hours. People differed more in when they were active than in how active they were: overall level carried \levelPerson\% of the person variance. As pre-registered, one day was a poor measure of a person's usual half-hour activity (mean reliability \Hone, upper limit \HoneHi), seven days were enough for the daily mean (reliability \Rseven, \DstarLevel{} days needed), and knowing a person's timing pattern lowered the error of predicting their last day by \HthreeGain\% relative to knowing only their level. Two validation checks failed because a person's weekend days differ from their weekdays in a person-specific way that the model does not allow for; days close in time were also slightly more alike. The results replicated across the two survey cycles and held under other bin widths and inclusion rules.
+\end{abstract}
+
+
+\section{Introduction}
+
+Wrist accelerometers record movement every minute for a week or more, and most analyses compress this record before they use it. A person's days are averaged into one ``typical day'' or into a daily total, and that average is then treated as a stable personal trait \cite{ghosal2026,zheng2026,crainiceanu2024}. The average is a trait only if days of the same person resemble each other more than they resemble other people's days. Whether they do is the question of project M8: how much of the variability in a digital-health measurement comes from differences between participants, from differences between monitoring days of the same participant, and from variation within a day?
+
+For daily totals the question has been asked many times. Studies that split the variance of daily activity counts into person and day parts find that a person's average over 3 to 7 days reaches a reliability of 0.8 \cite{matthews2002,trost2005,hart2011,jaeschke2018}, and the only wrist study among them found that 6 days, including the weekend, were needed for every intensity category \cite{dillon2016}. In NHANES 2011--2014 the same reasoning gave a single-night reliability of only 0.38 for sleep time on weekdays \cite{lee2024}. These studies report one number per daily summary, and none of them used MIMS, the device-independent movement measure that NHANES released for 2011--2014 \cite{john2019}.
+
+Curve-based methods look inside the day. Multilevel functional principal component analysis (MFPCA) separates a subject-level curve from a visit-level curve \cite{di2009}. Applied to active and inactive minutes of older NHANES adults, its generalized version placed 47\% of the modelled curve variance at the subject level and 53\% at the day level, on a latent scale \cite{zhou2023}. A recent analysis of NHANES residuals after a 24-hour cosinor rhythm found that only 14.9\% of the remaining wrist variation was between people \cite{zheng2026}. Neither reports the minute level, how the split changes over the 24 hours, or whether people differ mainly in how active they are or in when they are active.
+
+This report answers M8 for wrist MIMS of adults in NHANES 2011--2014 with one model that has three random levels: person, day and minute. The model is the random-intercept model of the course guide with person and day effects that change over the day, and all its parts are estimated from two covariance matrices. Three hypotheses were fixed in a written plan before any variance component was estimated:
+\begin{enumerate}
+  \item[H1.] One day is a poor measure of a person's usual half-hour activity in waking hours: the mean single-day reliability over 08:00--20:00 has an upper 95\% limit below 0.5.
+  \item[H2.] Seven days, the NHANES protocol, are enough for a person's daily mean: the 7-day reliability has a lower 95\% limit of at least 0.8.
+  \item[H3.] Knowing a person's timing pattern predicts their next day better than knowing only their overall level: the ratio of the two prediction errors on each person's last day has an upper 95\% limit below 1.
+\end{enumerate}
+H1 follows from the day-dominated split of earlier MFPCA work \cite{zhou2023,zheng2026} and H2 from the days-needed studies. H3 is the open question. The course's scalar model knows only a person's level, and H3 asks whether the richer curve model adds anything out of sample.
+
+\section{Data and methods}
+
+\subsection{Data}
+
+NHANES 2011--2012 and 2013--2014 asked participants to wear an ActiGraph GT3X+ on the non-dominant wrist for 7 full days. The CDC minute files give, for every minute, the MIMS value, a wear status predicted by the CDC (wake, sleep, non-wear or unknown) and a count of data-quality flags. We converted both cycles to one row per participant-day and clock minute and checked the result against the CDC daily files on all 130,186 participant-days. Age, sex and body mass index come from the demographic and examination files.
+
+We analysed adults aged 20 or older with the device on the non-dominant wrist. A valid day is one of the 7 full recording days with at least 10 hours of usable wake wear, and a participant needs at least 4 valid days, the rules of Ghosal et al.\ \cite{ghosal2026}. A minute is unusable when it is classed as non-wear or unknown, carries a quality flag, or has no MIMS value. Sleep minutes are kept, so each day is a 24-hour curve. The outcome is $Y = \log(1+\text{MIMS})$, because MIMS is right-skewed.
+
+\subsection{The model}
+
+Each day is divided into $K=48$ half-hour bins. Write $i$ for the participant, $j=1,\dots,D_i$ for the valid day, $k$ for the bin, $m$ for the minute inside the bin and $w$ for the day type (weekday or weekend). The model is
+\begin{equation}
+  Y_{ijkm} = \mu_w(t_{km}) + b_i(k) + u_{ij}(k) + e_{ijkm}.
+  \label{eq:model}
+\end{equation}
+In words, a minute's value is the population's mean at that clock minute ($\mu_w$, the shared daily rhythm), plus how this person usually differs in this half hour ($b_i$), plus how this day differs from the person's usual ($u_{ij}$), plus the minute's own deviation from the half-hour mean ($e$). The person effects have covariance $\Cb(k,l)=\operatorname{Cov}\{b_i(k),b_i(l)\}$ across bins, the day effects have covariance $\Cu(k,l)$ and are independent between days, and the minute deviations have variance $\sigma^2_m(k)$. With effects that do not depend on $k$, \cref{eq:model} is the course model $Y_{ijt}=f(X_{ij},t)+b_i+u_{ij}+\varepsilon_{ijt}$, whose participant ICC is $\sigma_b^2/(\sigma_b^2+\sigma_u^2+\sigma_\varepsilon^2)$.
+
+The bin is what gives the minute level its repeated measurements. Minutes of the whole day cannot serve as repeats of one another, because 03:00 and noon differ for everyone. Within half an hour a person's expected activity on a given day is roughly flat, so the 30 minutes of a bin are treated as repeats around the day's bin mean. We chose 30 minutes because the instructor's own code for these data recommends 30-minute smoothing and Zhou et al.\ \cite{zhou2023} use 30-minute bins. Movement within a half hour, such as a 10-minute walk, is counted as minute variation, so we repeated the analysis with 10- and 60-minute bins.
+
+\subsection{Estimation}
+
+The rhythm $\mu_w(t)$ is the mean of $Y$ at each clock minute over all valid days of type $w$. For each day, $r_{ij}$ is the vector of 48 residual bin means, kept only when at least 15 of the 30 minutes are usable. Following the method of moments of Di et al.\ \cite{di2009}, products from the same day estimate the total covariance and products from two different days of the same person estimate the person covariance:
+\begin{equation}
+  \widehat C_T = \frac{1}{n}\sum_{i=1}^{n}\frac{1}{D_i}\sum_{j} r_{ij}r_{ij}^\top,\qquad
+  \widehat\Cb = \frac{1}{n}\sum_{i=1}^{n}\frac{1}{D_i(D_i-1)}\sum_{j\neq j'} r_{ij}r_{ij'}^\top,\qquad
+  \widehat\Cu = \widehat C_T-\widehat\Cb .
+  \label{eq:moments}
+\end{equation}
+In words, two different days of one person share only $b_i$, so their products average to the person covariance, while a day multiplied by itself also carries the day variance. Each participant counts once, whatever their number of days, and missing bins are skipped. The minute variance $\hat\sigma^2_m(k)$ is the pooled spread of minute residuals around their own bin mean. Minute-weighted, the total variance of $Y$ then splits into the shared rhythm and the three random levels,
+\begin{equation}
+  V_{\text{total}} \approx V_{\text{rhythm}} + \sum_{k}\omega_k\big[\Cb(k,k)+\Cu(k,k)+\sigma^2_m(k)\big],
+  \label{eq:identity}
+\end{equation}
+with $\omega_k$ the share of usable minutes in bin $k$; the two sides differ only because participants and minutes are weighted differently.
+
+\textbf{Part A: time of day.} The diagonals of the two matrices give the person, day and minute shares in each bin, for example $\Cb(k,k)/\{\Cb(k,k)+\Cu(k,k)+\sigma^2_m(k)\}$ for the person share. Plotted over the 48 bins, this is an ICC curve over the day.
+
+\textbf{Part B: level and timing.} A person can differ from others by being more active all day (level) or by being active at other times (timing). With $\one$ a vector of 48 ones,
+\begin{equation}
+  P_{\text{level}} = \tfrac{1}{48^2}\,\one^\top\Cb\one, \qquad P_{\text{timing}} = \tfrac{1}{48}\operatorname{tr}(\Cb) - P_{\text{level}},
+  \label{eq:level}
+\end{equation}
+and $D_{\text{level}}$, $D_{\text{timing}}$ are the same with $\Cu$. In words, $P_{\text{level}}$ is the variance of a person's average over the whole day and $P_{\text{timing}}$ the variance of their daily shape around that average. The course's scalar model keeps only the level parts. The eigenvectors of $\Cb$ and $\Cu$ are the main person-level and day-level shapes (MFPCA), drawn as $\mu\pm2\sqrt{\lambda_q}\,\phi_q$.
+
+\subsection{Reliability and days needed}
+
+The reliability of a person's average over $D$ days is the share of its variance that is stable person difference,
+\begin{equation}
+  R_D(k) = \frac{\Cb(k,k)}{\Cb(k,k)+\Cu(k,k)/D}, \qquad
+  R_D(\text{level}) = \frac{P_{\text{level}}}{P_{\text{level}}+D_{\text{level}}/D},
+  \label{eq:reliability}
+\end{equation}
+and $R_D(\text{timing})$ is the same with the timing parts. Setting $R_D=0.8$ gives the days needed, $D^\ast = 4\,D_{\text{level}}/P_{\text{level}}$. $R_D$ is also the shrinkage weight $w_D$ of the course's random-intercept prediction, so the same number tells how far to trust a person's own average when predicting their next day. Because the day variance of a bin mean already contains the minute jitter as it really averages, \cref{eq:reliability} needs no assumption that minutes are independent.
+
+\subsection{Baselines, validation and uncertainty}
+
+\textbf{Baselines.} B1 is the course's scalar random-intercept model, fitted by REML (statsmodels \texttt{MixedLM}) to each day's mean of the residual bin means, with day type as a fixed effect; its $\sigma_b^2$ and $\sigma_u^2$ should match $P_{\text{level}}$ and $D_{\text{level}}$. B2 is ordinary FPCA of all day curves pooled, which ignores whose day it is; the course slides warn that it mixes the two levels.
+
+\textbf{Validation.} Three checks with rules fixed in advance can each fail. V1 averages each person's first half of valid days and their second half, in date order, and compares the correlation of the two half-means with the model's prediction (rule: gap below 0.02). V2 holds out each person's last valid day, re-estimates the matrices from the other days, and predicts the held-out residual bin means with (i) the population mean, (ii) the person's raw mean, (iii) the course shrinkage $w_D(k)$ times that mean, and (iv) the scalar model's prediction from the person's overall mean. The model gives the expected squared error of each predictor, and the rule is that the observed error summed over bins lies within 5\% of it. H3 compares (iii) with (iv). V3 repeats the whole analysis on each survey cycle (rules: shares differ by less than 0.03, person PC1 agrees with $|\cos|>0.9$).
+
+\textbf{Uncertainty and sensitivity.} All intervals are 95\% percentile intervals from 1,000 bootstrap resamples of participants, the same resamples for every quantity; a participant drawn twice counts as two people. The bootstrap ignores the NHANES sampling design, so the intervals describe the analysed sample. Sensitivity analyses refit everything with waking minutes only (S1), with 10- and 60-minute bins (S2), and with looser valid-day rules (S3). All code is one Python script and one notebook that runs it.
+
+\section{Results}
+
+\subsection{Sample}
+
+Of \nPam{} participants with accelerometer data, \nAdult{} were 20 or older, \nNondom{} wore the device on the non-dominant wrist and \nAnyValid{} had at least one valid day. The analysis includes the \nPeople{} adults with at least 4 valid days (\nPeopleG{} from 2011--12 and \nPeopleH{} from 2013--14), with \nDays{} valid days in total (\cref{tab:sample}). Unusable minutes were concentrated at night: about 9\% of minutes between 00:00 and 06:00 against about 4\% around midday (\cref{fig:data}c).
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{The analysed sample.}
+  \label{tab:sample}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Participants (2011--12 / 2013--14) & \nPeople{} (\nPeopleG{} / \nPeopleH{}) \\
+    Valid days & \nDays{} \\
+    Age, years, mean (SD) & \ageMeanSD \\
+    Female, \% & \femalePct \\
+    Body mass index, kg/m$^2$, mean (SD) & \bmiMeanSD \\
+    Valid days per participant, mean & \daysMean \\
+    Participants with all 7 days valid, \% & \sevenPct \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{fig1_data.pdf}
+  \caption{The three levels in the data. (a) One day of one participant: minute values (grey) and half-hour bin means (blue); the spread of the minutes around their bin mean is the minute level. (b) The same participant's seven days (orange), their mean (blue) and the mean of all participants (dashed); the spread of the orange curves is the day level and the distance between the blue and dashed curves is the person level. (c) The shared rhythm $\mu_w(t)$ on weekdays and weekends, and the share of unusable minutes by clock hour (bars).}
+  \label{fig:data}
+\end{figure}
+
+\subsection{Most of the variation lies between days and within days}
+
+The total variance of $\log(1+\text{MIMS})$ over all usable minutes was \vTotal. The shared daily rhythm explained \rhythmPct\% of it, almost all through the time of day (weekday against weekend: \weekendPct\%). The remaining variance split into \personPctTotal\% person, \dayPctTotal\% day and \minutePctTotal\% minute, and the parts added up to the observed total to within \gapPct\% (\cref{tab:partition}). Around the rhythm, therefore, one fifth of the variation is a stable difference between people, and four fifths change from day to day or within the half hour.
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Variance of $\log(1+\text{MIMS})$ split by \cref{eq:identity}. Shares without the rhythm are the course's ICC-type shares; 95\% bootstrap intervals in brackets.}
+  \label{tab:partition}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Component & Share of total (\%) & Share without the rhythm (\%) \\
+    \midrule
+    Shared rhythm (time of day and day type) & \rhythmPct & -- \\
+    Person, $\sum_k\omega_k\Cb(k,k)$ & \personPctTotal & \personPct{} [\personPctLo, \personPctHi] \\
+    Day, $\sum_k\omega_k\Cu(k,k)$ & \dayPctTotal & \dayPct{} [\dayPctLo, \dayPctHi] \\
+    Minute, $\sum_k\omega_k\sigma^2_m(k)$ & \minutePctTotal & \minutePct{} [\minutePctLo, \minutePctHi] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The split changed over the 24 hours (\cref{fig:shares}). The person share was highest in the half hour starting at \personShareMaxTime{} (\personShareMax\%) and lowest at \personShareMinTime{} (\personShareMin\%). Mornings and late evenings are the hours in which people wake up and go to bed at different times, so differences between people are largest exactly when the daily rhythm changes fastest. During the afternoon the minute level was the largest part. The intervals are narrow because the sample is large; they describe sampling uncertainty only.
+
+The scalar course model B1 agreed with the level parts of the curve model. Its person variance was \bOneRatioB{} times $P_{\text{level}}$ (95\% CI \bOneRatioBLo--\bOneRatioBHi) and its day variance \bOneRatioU{} times $D_{\text{level}}$, and both models gave a 7-day reliability of the daily mean of \bOneRseven.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{fig2_shares.pdf}
+  \caption{Person, day and minute variation over the day. (a) Variance components of each half-hour bin. (b) Their shares with 95\% bootstrap bands; the grey area marks the waking bins of H1. People differ most around waking and bedtime; in the afternoon the minute level is the largest part.}
+  \label{fig:shares}
+\end{figure}
+
+\subsection{People differ more in timing than in level}
+
+The overall level carried only \levelPerson\% (\levelPersonLo--\levelPersonHi\%) of the person variance and \levelDay\% of the day variance; the rest is timing, a different shape of the day around the person's own mean. The leading person shapes make this concrete (\cref{fig:shapes}). Person PC1 (\personPCOne\% of the person variance) shifts the whole day earlier or later, the pattern of early risers against late sleepers. PC2 (\personPCTwo\%) raises or lowers activity across the waking day, which is the level difference that a daily total measures, and PC3 (\personPCThree\%) is activity during the night. The day shapes are flatter: day PC1, an earlier or later day for the same person, explained \dayPCOne\% of the day variance, and the rest was spread over many components.
+
+Ordinary FPCA of all days pooled (B2) cannot tell these two levels apart. Its first component was almost the same curve as person PC1 ($|\cos| = \bTwoCosPerson$) and day PC1 ($|\cos| = \bTwoCosDay$), so a pooled analysis would show the early-or-late shape without saying whether it belongs to the person or to the day.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{fig3_shapes.pdf}
+  \caption{The three leading person shapes (top) and day shapes (bottom), drawn as the population mean (black) $\pm 2\sqrt{\lambda_q}\phi_q$. These are directions of variation, not confidence bands. Person PC1 is a shift of the whole day earlier or later; PC2 is the level of the waking day.}
+  \label{fig:shapes}
+\end{figure}
+
+\subsection{Seven days are enough for the level, not for the timing}
+
+\Cref{tab:checks} gives the three hypotheses and the validation checks. The mean single-day reliability over the waking bins was \Hone{} (\HoneLo--\HoneHi), so H1 is supported: one day describes a person's usual half-hour activity poorly. It ranged from \RoneBinMin{} at \RoneBinMinTime{} to \RoneBinMax{} at \RoneBinMaxTime{} (\cref{fig:reliability}a). Even 7 days reached 0.8 in only \RsevenBinPass{} of the \nWaking{} waking bins.
+
+The daily mean behaves differently, because averaging over the 48 bins removes most of the timing variation, which is the part that changes from day to day. Its single-day reliability was \RoneLevel{} and its 7-day reliability \Rseven{} (\RsevenLo--\RsevenHi), so H2 is supported; \DstarLevel{} days would reach 0.8. The timing pattern needs more: its 7-day reliability was \RsevenTiming{}, and \DstarTiming{} days would be needed (\cref{fig:reliability}b).
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{fig4_reliability.pdf}
+  \caption{Reliability of a person's average. (a) A single day (dashed) and 7 days (solid) for each half-hour bin, with 95\% bands; the dotted line is 0.8. (b) The daily mean (level) and the daily shape (timing) against the number of days; the black point is the 7-day reliability implied by the first-half against second-half correlation (V1), below the model's curve.}
+  \label{fig:reliability}
+\end{figure}
+
+\subsection{Timing improves prediction, but days are not exchangeable}
+
+On each person's held-out last day, the course shrinkage applied bin by bin (iii) had a mean squared error, summed over bins, \Hthree{} times that of the scalar model (iv) (95\% CI \HthreeLo--\HthreeHi). H3 is supported: knowing a person's timing pattern lowers the prediction error by \HthreeGain\% compared with knowing only their level.
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Pre-registered hypotheses and validation checks, with 95\% bootstrap intervals.}
+  \label{tab:checks}
+  \begin{tabularx}{\linewidth}{@{}L r l l@{}}
+    \toprule
+    Quantity & Estimate [95\% CI] & Rule & Result \\
+    \midrule
+    H1: mean $R_1(k)$ over 08:00--20:00 & \Hone{} [\HoneLo, \HoneHi] & upper $<0.5$ & supported \\
+    H2: $R_7$ of the daily mean & \Rseven{} [\RsevenLo, \RsevenHi] & lower $\ge0.8$ & supported \\
+    H3: MSE(iii) / MSE(iv), last day & \Hthree{} [\HthreeLo, \HthreeHi] & upper $<1$ & supported \\
+    \midrule
+    V1: split-half correlation, observed minus predicted & \rhoGap{} [\rhoGapLo, \rhoGapHi] & $|\cdot|<0.02$ & failed \\
+    V2 (i): population mean, observed / expected error & \vTwoPop{} [\vTwoPopLo, \vTwoPopHi] & 0.95--1.05 & passed \\
+    V2 (ii): raw personal mean & \vTwoRaw{} [\vTwoRawLo, \vTwoRawHi] & 0.95--1.05 & failed \\
+    V2 (iii): shrunken personal mean & \vTwoShrink{} [\vTwoShrinkLo, \vTwoShrinkHi] & 0.95--1.05 & failed \\
+    V2 (iv): scalar model & \vTwoScalar{} [\vTwoScalarLo, \vTwoScalarHi] & 0.95--1.05 & passed \\
+    V3: largest share difference between cycles & \vThreePerson & $<0.03$ & passed \\
+    V3: person PC1, $|\cos|$ between cycles & \vThreeCosPerson & $>0.9$ & passed \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Two checks failed, and they failed in the same direction. In V1 the first and second halves of a person's week correlated at \rhoObs, below the \rhoPred{} that the model predicts. In V2 the two predictors built on a person's own mean made \vTwoRaw{} and \vTwoShrink{} times the error the model expects, while the predictors that use little personal information stayed within 5\%. An independent review of the code found no error and traced both failures to the weekend. We confirmed this in a post-hoc analysis of the \nSeven{} participants with all 7 days valid, who share the same split of days and the same held-out day. The model gives weekends their own population mean but assumes that a person's weekend days are as close to their weekdays as their weekdays are to each other. They are not: at every lag, a weekday and a weekend day of the same person covaried less than two weekdays (\lagWEOne{} against \lagWWOne{} at lag 1; \cref{fig:validation}c). Because the recordings start on some weekdays more often than on others, the held-out last day was a weekend day for \lastWeekendPct\% of participants, against \otherWeekendPct\% of their other days. When the last day was a weekday, all four predictors stayed within 2\% of their expected error (own-mean predictors \vTwoWdRaw{} and \vTwoWdShrink); when it was a weekend day, the own-mean predictors made \vTwoWeRaw{} and \vTwoWeShrink{} times the expected error. Likewise, V1 passed when each half of the week contained a weekend day (gap \vOneSplitGap) and failed when both weekend days fell in one half (gap \vOneTogetherGap). A smaller part is serial: between two weekdays the covariance fell from \lagWWOne{} at lag 1 to \lagWWSix{} at lag 6, by \lagWWDrop\%. H3 held for both kinds of last day (\HthreeWd{} with a weekday, \HthreeWe{} with a weekend day).
+
+V3 passed easily. Fitted separately on the two survey cycles, the bin-averaged shares differed by at most \vThreePerson{} and person PC1 agreed with $|\cos| = \vThreeCosPerson$ (\cref{fig:validation}b).
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{fig5_validation.pdf}
+  \caption{Validation. (a) V2: observed against model-expected squared error on each person's last day, by bin; the grey band is the $\pm5\%$ rule, which applies to the sum over bins. (b) V3: shares by cycle. (c) Post hoc, in the participants with 7 valid days: covariance of two residual daily means of the same person against the days between them, for two weekdays and for a weekday and a weekend day, with 95\% intervals; the model assumes a single value (dashed).}
+  \label{fig:validation}
+\end{figure}
+
+\subsection{Sensitivity analyses}
+
+The person share stayed near one fifth under every alternative except S1 (\cref{tab:sensitivity}). The bin width moved variance between the day and the minute level, as expected: with 10-minute bins the day share rose to \sensSTwoTenDay\% and with 60-minute bins it fell to \sensSTwoSixtyDay\%, because movement within the bin counts as minute variation. The reliability of the daily mean did not depend on the bin width. Removing sleep minutes (S1) lowered the person share to \sensSOnePerson\%, since much of the person variance sits at the edges of the night. The looser valid-day rules (S3) changed nothing of note. The point estimates for H1 and H2 met their rules in every variant.
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Sensitivity analyses (point estimates). Shares exclude the rhythm. For S1 the night bins are mostly empty, so its reliability refers to 08:00--20:00.}
+  \label{tab:sensitivity}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Analysis & People & Person \% & Day \% & Minute \% & H1: mean $R_1$ & $R_7$, daily mean \\
+    \midrule
+    Main (30-min bins) & \sensMainN & \sensMainPerson & \sensMainDay & \sensMainMinute & \sensMainHone & \sensMainRseven \\
+    S1: waking minutes only & \sensSOneN & \sensSOnePerson & \sensSOneDay & \sensSOneMinute & \sensSOneHone & \sensSOneRsevenWake \\
+    S2: 10-minute bins & \sensSTwoTenN & \sensSTwoTenPerson & \sensSTwoTenDay & \sensSTwoTenMinute & \sensSTwoTenHone & \sensSTwoTenRseven \\
+    S2: 60-minute bins & \sensSTwoSixtyN & \sensSTwoSixtyPerson & \sensSTwoSixtyDay & \sensSTwoSixtyMinute & \sensSTwoSixtyHone & \sensSTwoSixtyRseven \\
+    S3: at least 3 valid days & \sensSThreeDaysN & \sensSThreeDaysPerson & \sensSThreeDaysDay & \sensSThreeDaysMinute & \sensSThreeDaysHone & \sensSThreeDaysRseven \\
+    S3: 8 h of wake wear & \sensSThreeHoursN & \sensSThreeHoursPerson & \sensSThreeHoursDay & \sensSThreeHoursMinute & \sensSThreeHoursHone & \sensSThreeHoursRseven \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Discussion}
+
+The answer to M8 for wrist activity is that most variation is not between people. After the shared daily rhythm, which alone explains \rhythmPct\% of the minute-level variance, a fifth of what remains is a stable person difference, two fifths are differences between days of the same person and two fifths are movement within the half hour. The ICC that the course guide defines for this model is therefore about 0.2 at the minute level, and the guide's warning that the ICC depends on the level of measurement is visible in the numbers: averaging over the whole day and over 7 days raises the reliability of a person's value to \Rseven.
+
+The second result is what the person differences consist of. Four fifths of the person variance is timing, and the main person shape is an earlier or later day. A daily total keeps only the level and loses most of what distinguishes people; this is why its reliability is high and why the course's scalar model fits the level parts well (B1). For studies that use the 24-hour profile as an exposure \cite{ghosal2026,zheng2026}, the timing part is the informative one, but it is also the less reliable one: about \DstarTiming{} days are needed for a reliability of 0.8, more than the 7 days that NHANES collected. H3 shows that the timing pattern is not noise, because it improves the prediction of a new day by \HthreeGain\%.
+
+The results agree with earlier work where they overlap. The \DstarLevel{} days needed for the daily mean lie at the low end of the 3--7 days found for daily totals \cite{matthews2002,trost2005,hart2011,jaeschke2018}; those studies used activity counts or intensity minutes, while our outcome is a log-transformed 24-hour mean that includes sleep, so the numbers are not directly comparable. The person share of the bin-level variance, \traceShare\% of $\operatorname{tr}(\Cb+\Cu)$, is below the 47\% of the generalized MFPCA \cite{zhou2023}, which modelled a binary active-or-inactive signal on a latent scale in adults aged 50 and over. The 12\% person share of waking variation (S1) is close to the 14.9\% between-person share of non-rhythmic wrist variation reported for the same survey \cite{zheng2026}.
+
+The failed checks are a finding, not only a weakness. The model treats the days of a week as exchangeable once the population's weekend mean is removed, and the data reject this in two ways. People differ in how their weekends differ from their weekdays, a person-by-day-type interaction that the model has no term for, so a weekend day is harder to predict from a person's weekdays than the model expects. Days close in time are also somewhat more alike than days far apart. The shares and reliabilities therefore describe an average day of a typical NHANES week, with its usual mix of five weekdays and two weekend days. A model with separate weekday and weekend person effects, listed as optional in the plan, is the natural next step, and repeated weeks would be needed to tell a lasting trait from a state that fades over days.
+
+\textbf{Limitations and bias.} MIMS is zero at night largely because the device's battery-saving idle mode stops recording movement, not because the wearer is still, so night-time variance is partly a device artefact; S1 shows how much the shares depend on these minutes. The wrist records arm movement rather than whole-body movement, and calibration differences between devices end up in the person level. Unusable minutes were more than twice as common at night as at midday and may depend on activity. The 10-hour rule removes low-wear days and less compliant people, which tends to inflate reliability, although S3 changed little. The bootstrap ignores the survey design, so the estimates describe the analysed sample, not the US population. Finally, the half-hour bin assigns movement within 30 minutes to the minute level and the leftover minute-to-minute dependence to the day level. S2 shows that the day and minute shares depend on this choice, while the person share and the reliability of the daily mean do not.
+
+\section{Conclusion}
+
+Around the shared daily rhythm, a fifth of the minute-level variation in wrist activity of US adults is a stable difference between people, two fifths are differences between days and two fifths are within-day movement. People differ more in when they are active than in how active they are. Seven days measure a person's daily level reliably but not their daily timing, and timing improves the prediction of a new day. Days are not exchangeable within the week: a person's weekends differ from their weekdays in their own way, and days close in time are slightly more alike, so a model with separate weekday and weekend person effects is the next step.
+
+\vspace{0.5em}
+\noindent\textit{Code and data.} All code (one script and one notebook), the processed data and every number in this report are at \url{https://github.com/sev-rz/nhanes-activity-variance}. The analysis plan, with the hypotheses and decision rules, was written before the analysis.
+
+\noindent\textit{Acknowledgement.} An AI assistant (Claude) helped with data handling, code and drafting.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+
+\end{document}

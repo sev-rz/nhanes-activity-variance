@@ -1,0 +1,415 @@
+% M8 project plan. Compile: tectonic M8_plan.tex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{fontspec}
+\usepackage{microtype}
+\usepackage{newunicodechar}
+\newunicodechar{≤}{\ensuremath{\leq}}\newunicodechar{≥}{\ensuremath{\geq}}\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{±}{\ensuremath{\pm}}\newunicodechar{≠}{\ensuremath{\neq}}
+\usepackage[parfill]{parskip}
+\setlength{\parskip}{0.6\baselineskip}
+
+\usepackage{titlesec}
+\titleformat*{\section}{\Large\bfseries}
+\titleformat*{\subsection}{\large\bfseries}
+\titlespacing*{\section}{0pt}{1.4\baselineskip}{0.5\baselineskip}
+\titlespacing*{\subsection}{0pt}{1.0\baselineskip}{0.3\baselineskip}
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=1.4em}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[labelfont=bf,font=small,skip=6pt]{caption}
+\usepackage{amsmath,amssymb}
+\usepackage{float}
+\usepackage[round]{natbib}
+
+\usepackage{xcolor}
+\definecolor{linkblue}{HTML}{1F4E9A}
+\usepackage[colorlinks=true, linkcolor=linkblue, citecolor=linkblue, urlcolor=linkblue]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\newcommand{\Cb}{C_b}
+\newcommand{\Cu}{C_u}
+\newcommand{\one}{\mathbf{1}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{\vspace{-1.5em}M8 project plan: when is daily activity a stable trait?\\[0.3em]
+\large Participant, day and minute variation in NHANES 2011--2014 wrist accelerometry}
+\author{Statistical Methods for Digital Health, MSc final project (Python)}
+\date{Plan dated 8 December 2026}
+
+\begin{document}
+\maketitle
+
+\section*{Summary}
+Project M8 asks how much of the variability in a digital-health measurement comes from differences between participants, between days of the same participant, and within a day.
+This plan answers it for wrist activity (MIMS) of adults in NHANES 2011--2014, from one model with three random levels: person, day and minute.
+The model is the course's random-intercept model (guide section~4.3), with the person and day effects allowed to change over the day.
+Two covariance matrices estimated with the week~5 moment method give everything: the share of each level at every half hour of the day, the split of person and day variance into overall level and timing, and the reliability of a person's average for any number of monitoring days.
+Three pre-set hypotheses are tested: one day is a poor measure of a person's usual half-hour activity, 7 days are enough for a person's daily mean, and knowing a person's timing pattern predicts their next day better than knowing only their overall level.
+Three checks that can fail test the model: a first-half against second-half split of each person's days, a prediction of each person's last day (which also carries the third hypothesis), and a replication across the two survey cycles.
+
+\section{The question}
+
+NHANES 2011--2014 asked participants to wear a wrist accelerometer for 7 full days.
+The device reports MIMS, a measure of wrist movement, for every minute.
+So each participant has up to 7 curves of 1,440 values.
+Many studies, including two of the papers behind this plan, average a person's days into one ``typical day''.
+That average is a stable personal trait only if days of the same person resemble each other more than they resemble other people's days.
+This project measures exactly that.
+
+\textbf{Main question.} In adults aged 20+ in NHANES 2011--2014 with valid wrist data, how is the variance of $\log(1+\text{MIMS})$ split between participants, days within participants and minutes within days, and how does the split change over the 24 hours?
+
+\textbf{Descriptive aims} (estimated with 95\% intervals, not tested):
+\begin{enumerate}
+  \item[A1.] the person, day and minute shares in every half hour of the day;
+  \item[A2.] the split of the person and day variance into an overall level and a timing pattern, and the leading shapes of each (multilevel FPCA);
+  \item[A3.] the reliability of a person's average, and the number of days needed to reach a reliability of 0.8.
+\end{enumerate}
+
+\textbf{Hypotheses.} All three were fixed before any variance component was estimated. ``Waking bins'' are the half hours from 08:00 to 20:00.
+
+\begin{table}[H]
+  \centering
+  \caption{The three hypotheses. $R_D$ is the reliability of a $D$-day average (\cref{sec:reliability}); predictors (iii) and (iv) are defined in V2 (\cref{sec:validation}); intervals are 95\% participant-bootstrap intervals.}
+  \label{tab:hyp}
+  \begin{tabularx}{\linewidth}{@{}l L L L@{}}
+    \toprule
+    & Statement & Quantity & Supported when \\
+    \midrule
+    H1 & One day is a poor measure of a person's usual half-hour activity in waking hours & mean of $R_1(k)$ over the waking bins & the upper limit is below 0.5 \\
+    H2 & Seven days are enough for a person's daily mean & $R_7(\text{daily mean})$ & the lower limit is at least 0.8 \\
+    H3 & Knowing a person's timing pattern predicts their next day better than knowing only their level & mean squared error of (iii) divided by that of (iv), averaged over bins, on each person's last day & the upper limit is below 1 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{How the hypotheses were chosen}
+
+A hypothesis here had to pass four tests.
+It must follow from the M8 question, rest on earlier evidence, be decidable by a rule written in advance, and not be true by construction.
+
+\textbf{H1} comes from paper~2 (generalized multilevel FPCA on the same NHANES data).
+There, on a latent scale of active against inactive minutes, the day level carried 53\% of the modelled curve variance and the person level 47\%.
+If days vary more than people at a fine time scale, then the person variance $\sigma_b^2$ is below the day variance $\sigma_u^2$, and so $R_1 = \sigma_b^2/(\sigma_b^2+\sigma_u^2) < 0.5$.
+Paper~4 points the same way: only 14.9\% of the non-rhythmic variation was between people.
+The clinical meaning is that a single day cannot describe when in the day a person is usually active.
+
+\textbf{H2} comes from studies of daily activity totals, which apply the Spearman--Brown formula to a single-day reliability.
+For overall activity they report that 3 to 7 days are needed: 3--4 days for accelerometer counts \citep{matthews2002}, 3--5 days in a review of adult studies \citep{trost2005}, 3 days in older adults \citep{hart2011} and 7 days for 24-hour accelerometry \citep{jaeschke2018}.
+The one wrist study found 2 to 6 days depending on intensity, and 6 days including the weekend for all intensities \citep{dillon2016}.
+These numbers are taken from the abstracts, and none of the studies used MIMS.
+By the Spearman--Brown formula, $R_7 \ge 0.8$ holds whenever the single-day reliability is at least $0.8/2.2 \approx 0.36$.
+NHANES uses a 7-day protocol, so H2 tests whether 7 days are enough for the daily mean.
+
+\textbf{H3} comes from the project guide (section 4.5): a richer representation must show that it adds something beyond the simpler one, out of sample.
+Here the simpler one is the course's scalar model, which knows only a person's overall level, and the richer one also knows their timing pattern.
+H1 and H2 are expected from earlier work; H3 is the open question.
+In the review simulations either predictor could win: the timing predictor was 21\% better when people differ in timing, and 5\% worse when they differ mainly in level and the bins are noisy.
+
+\textbf{Two candidates were dropped} after review.
+A morning-against-afternoon difference in the person share would mostly measure when people wake up, and with about 7,000 participants any difference becomes significant.
+A rule based on the order of FPCA components cannot be decided, because the order can swap between bootstrap samples.
+
+\section{Data}
+
+All files come from the CDC NHANES website and are already downloaded and checked.
+The minute files PAXMIN\_G and PAXMIN\_H (2011--12 and 2013--14) give, for every minute, the MIMS value, the wear status predicted by the CDC (wake, sleep, non-wear or unknown) and a count of data-quality flags.
+They were converted to one row per participant-day and verified against the CDC's own daily totals on all 130,186 participant-days.
+
+\textbf{Inclusion rules.}
+\begin{enumerate}
+  \item Accelerometer data available: 14,693 participants.
+  \item Age 20 or older: 9,504.
+  \item Device on the non-dominant wrist (130 participants of all ages wore it elsewhere).
+  \item A valid day is one of the 7 full days (measurement days 2--8) with at least 10 hours of valid wake wear. This is the rule of paper~1 and of the instructor's papers.
+  \item A valid participant has at least 4 valid days.
+\end{enumerate}
+
+\textbf{Minutes.} A minute is set to missing when the CDC classifies it as non-wear or unknown, when it carries a quality flag, or when MIMS could not be computed.
+Sleep minutes are kept, so the curves cover 24 hours.
+Weekend means Saturday or Sunday.
+
+\section{What a bin is}
+\label{sec:bins}
+
+A day has 1,440 minutes.
+A bin is a fixed block of consecutive clock minutes, here 30 minutes, so a day has $K=48$ bins: 00:00--00:29 is bin 1, 00:30--00:59 is bin 2, and so on.
+For each participant, day and bin, the analysis keeps three numbers: the mean of the 30 minute values, their spread around that mean, and how many minutes were observed.
+A bin mean exists when at least 15 of the 30 minutes are observed.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{figures/bins_and_levels.pdf}
+  \caption{The three levels in real data. Left: one day of one participant (SEQN 62161); grey shows the 1,440 minute values, blue the 48 half-hour bin means; the minute spread inside each shaded bin is the \emph{minute} level. Right: the same person's 7 daily bin-mean curves (thin), their mean (thick) and the mean of 227 adults from the first rows of the file (dashed); the spread of the thin curves is the \emph{day} level, the distance of the thick curve from the dashed one is the \emph{person} level. Illustration only, not a result.}
+  \label{fig:bins}
+\end{figure}
+
+\textbf{Why bins.} Minute values jump between near zero and high values (\cref{fig:bins}, left), and neighbouring minutes are strongly related.
+Half-hour means keep the shape of the day but remove most of this jitter.
+They also make the covariance matrices small ($48\times48$), which is easy to estimate, to bootstrap and to explain.
+The instructor's own plotting code recommends 30-minute smoothing, and paper~2 uses 30-minute bins.
+
+\textbf{What bins cost.} Variation inside a half hour becomes the minute level.
+Part of the minute jitter does not average out within 30 minutes, and that part appears in the day level.
+So the split depends on the bin width, and the sensitivity analysis repeats it with 10- and 60-minute bins.
+
+\section{The model}
+
+Write $i$ for the participant, $j=1,\dots,D_i$ for the valid day, $k=1,\dots,48$ for the bin, $m$ for the minute inside the bin and $w\in\{\text{weekday},\text{weekend}\}$ for the day type. The model is
+\begin{equation}
+  Y_{ijkm} \;=\; \mu_w(t_{km}) \;+\; b_i(k) \;+\; u_{ij}(k) \;+\; e_{ijkm},
+  \label{eq:model}
+\end{equation}
+where $Y_{ijkm}=\log(1+\text{MIMS})$ at that minute and
+\begin{itemize}
+  \item $\mu_w(t)$ is the population mean at clock minute $t$ on day type $w$ (the shared daily rhythm, a fixed effect);
+  \item $b_i(k)$ is the person's persistent deviation in bin $k$, the same on all of their days, with $\operatorname{Cov}\{b_i(k),b_i(l)\} = \Cb(k,l)$;
+  \item $u_{ij}(k)$ is how day $j$'s bin mean differs from the person's usual, independent across days, with $\operatorname{Cov}\{u_{ij}(k),u_{ij}(l)\} = \Cu(k,l)$;
+  \item $e_{ijkm}$ is the minute's deviation from its day-bin mean, with variance $\sigma^2_m(k)$.
+\end{itemize}
+
+\textbf{Link to the course.} The course guide (section 4.3) writes $Y_{ijt} = f(X_{ij},t) + b_i + u_{ij} + \varepsilon_{ijt}$ with
+\begin{equation}
+  \mathrm{ICC}_{\text{participant}} = \frac{\sigma_b^2}{\sigma_b^2+\sigma_u^2+\sigma_\varepsilon^2}.
+  \label{eq:icc}
+\end{equation}
+\Cref{eq:model} is that model with the person and day effects allowed to change over the day.
+With $b_i(k)=b_i$ and $u_{ij}(k)=u_{ij}$ it is the guide's model again, which is the baseline in \cref{sec:baselines}.
+
+\subsection{The variance identity}
+
+Averaged over all minutes of all valid days, the total variance splits into four parts (up to the difference between participant weights and minute weights, below 0.5\% in the review simulation; the code reports the gap):
+\begin{equation}
+  V_{\text{total}} \;=\; \underbrace{V_{\text{time}} + V_{\text{daytype}}}_{\text{fixed rhythm}}
+  \;+\; \sum_{k=1}^{48} \omega_k \Big[\, \underbrace{\Cb(k,k)}_{\text{person}} + \underbrace{\Cu(k,k)}_{\text{day}} + \underbrace{\sigma^2_m(k)}_{\text{minute}} \,\Big],
+  \label{eq:identity}
+\end{equation}
+where $\omega_k$ is bin $k$'s share of the observed minutes.
+In M8's words: ``between participants'' is the person term, ``between monitoring days'' is the day term, and ``within a day'' is the shared rhythm plus the minute term.
+Following the course ICC, the headline shares leave the fixed rhythm out of the denominator; the rhythm is reported separately.
+
+\subsection{Overall level and timing}
+
+A person can differ from others by being more active all day (level) or by being active at different times (timing). With $\one$ a vector of 48 ones,
+\begin{equation}
+  P_{\text{level}} = \frac{1}{48^2}\,\one^\top \Cb \one, \qquad
+  P_{\text{timing}} = \frac{1}{48}\operatorname{tr}(\Cb) - P_{\text{level}},
+  \label{eq:level}
+\end{equation}
+and $D_{\text{level}}$, $D_{\text{timing}}$ are the same expressions with $\Cu$.
+$P_{\text{level}}$ is the variance of a person's daily mean, and $P_{\text{timing}}$ is the variance of their daily shape around that mean.
+The course's scalar model keeps only $P_{\text{level}}$ and $D_{\text{level}}$ and counts the timing parts as within-day noise.
+$P_{\text{timing}}$ is the timing pattern that repeats across a person's days; $D_{\text{timing}}$ is timing structure specific to one day.
+The in-sample gap $P_{\text{timing}}+D_{\text{timing}}$ can never be negative, so the two models are compared out of sample, in V2 (hypothesis H3).
+
+\section{Estimation}
+
+First, $\mu_w(t)$ is the mean of $Y$ at minute $t$ over all valid days of type $w$, and residuals are $R = Y - \mu_w(t)$.
+For participant $i$ and day $j$, let $r_{ij}$ be the 48-vector of residual bin means.
+The covariances follow the method of moments of Di et al.\ (2009), as in the week~5 slides (p.~242--243).
+Products from the same day estimate the total covariance; products from two different days of the same person estimate the person covariance:
+\begin{equation}
+  \widehat C_T = \frac{1}{n}\sum_{i=1}^{n} \frac{1}{D_i}\sum_{j} r_{ij} r_{ij}^\top, \qquad
+  \widehat C_b = \frac{1}{n}\sum_{i=1}^{n} \frac{1}{D_i(D_i-1)}\sum_{j\neq j'} r_{ij} r_{ij'}^\top, \qquad
+  \widehat C_u = \widehat C_T - \widehat C_b .
+  \label{eq:moments}
+\end{equation}
+Each participant counts once, whatever their number of days.
+The minute variance is $\hat\sigma^2_m(k) = \sum_{ij} SS_{ijk} / \sum_{ij} n_{ijk}$, the pooled spread of minutes around their bin mean.
+Missing bins are skipped in the averages.
+
+\textbf{Part A, the time-of-day reading.} The diagonals give the three shares in every bin,
+\begin{equation}
+  \text{person share}(k) = \frac{\Cb(k,k)}{\Cb(k,k)+\Cu(k,k)+\sigma^2_m(k)},
+  \label{eq:shares}
+\end{equation}
+and the same with $\Cu(k,k)$ or $\sigma^2_m(k)$ on top. Plotted over the 48 bins, this is an ICC curve over the day.
+
+\textbf{Part B, the shape reading.} The eigen-decompositions
+\begin{equation}
+  \Cb = \sum_{q} \lambda_q\, \phi_q \phi_q^\top, \qquad \Cu = \sum_{q} \gamma_q\, \psi_q \psi_q^\top
+  \label{eq:eigen}
+\end{equation}
+give the main person-level shapes $\phi_q$ and day-level shapes $\psi_q$. They are drawn as $\mu \pm 2\sqrt{\lambda_q}\,\phi_q$ (slides p.~235); these are shapes of variation, not confidence bands.
+Part B is not a second analysis: it reads the same two matrices as Part A.
+
+\section{Reliability and days needed}
+\label{sec:reliability}
+
+The reliability of a person's average over $D$ days is the share of its variance that is stable person difference (week~7 slides, p.~350):
+\begin{align}
+  R_D(k) &= \frac{\Cb(k,k)}{\Cb(k,k) + \Cu(k,k)/D} && \text{(one half hour)}, \label{eq:rbin}\\
+  R_D(\text{daily mean}) &= R_D(\text{level}) = \frac{P_{\text{level}}}{P_{\text{level}}+D_{\text{level}}/D}, && \text{(whole day)}, \label{eq:rday}
+\end{align}
+and $R_D(\text{timing})$ is the same with the timing terms.
+Setting $R_D = 0.8$ gives the number of days needed,
+\begin{equation}
+  D^\ast = 4\,\frac{\text{day variance}}{\text{person variance}} .
+  \label{eq:dstar}
+\end{equation}
+The day variance of a bin mean already contains the minute jitter as it really averages, so these formulas need no assumption that minutes are independent.
+The shrinkage weight of the week~5 slides (p.~220), $w_D = D\sigma_b^2/(D\sigma_b^2+\sigma_u^2)$, equals $R_D$. The same number therefore tells how far to trust a person's own average when predicting their next day.
+Because minute jitter sits in the half-hour day term, $R_D(\text{timing})$ is expected to understate the reliability of a smooth timing pattern; the 60-minute sensitivity analysis shows how much this matters.
+
+\section{Baselines}
+\label{sec:baselines}
+
+\begin{enumerate}
+  \item[B1.] \textbf{The course's scalar random-intercept model}, fitted by REML (statsmodels \texttt{MixedLM}) to each day's mean of the available residual bin means (about 50,000 participant-days). Raw daily means are not used, because non-wear is more common at night and would shift them. Its $\sigma_b^2$ and $\sigma_u^2$ are reported beside $P_{\text{level}}$ and $D_{\text{level}}$, with bootstrap intervals for their ratios. B1 also gives predictor (iv) in V2.
+  \item[B2.] \textbf{Ordinary FPCA of all day curves pooled}, ignoring which person a day belongs to. The week~5 slides (p.~241) warn that this mixes the levels; the cosine between pooled PC1 and the person and day PC1 shows by how much.
+\end{enumerate}
+
+\section{Validation}
+\label{sec:validation}
+
+Each check has a rule fixed in advance and can fail.
+
+\textbf{V1, first half against second half.} For each person, average the residuals of the first half of their valid days and of the second half, in date order, and correlate the two across people. The model predicts
+\begin{equation}
+  \rho_{\text{pred}} = \frac{\sigma_b^2}{\sqrt{\big(\sigma_b^2+\sigma_u^2\,\overline{1/D_1}\big)\big(\sigma_b^2+\sigma_u^2\,\overline{1/D_2}\big)}} ,
+  \label{eq:split}
+\end{equation}
+where $\overline{1/D_1}$ is the mean of $1/D_1$ over people. Rule: $|\rho_{\text{obs}}-\rho_{\text{pred}}| < 0.02$ for the daily mean; the gap is reported with its interval and with the bias in $R_7$ that it implies. A random split would not test anything, because its expected value is built from the same products as $\widehat C_b$. A split in time fails when neighbouring days resemble each other or when people follow their own trend over the week. A drift shared by everyone does not change a correlation, so V1 cannot see it.
+
+\textbf{V2, predict each person's last day} (week~5 slides p.~252--253: update with earlier days, test on later days). Hold out the last valid day and estimate everything from the other $D'$ days. Predict the held-out residual bin means with (i) the population mean, (ii) the person's raw mean, (iii) the shrunken mean $w_{D'}(k)\,\bar r_i(k)$, and (iv) the scalar model's prediction $w_L\,\bar m_i$ in every bin, where $\bar m_i$ is the person's overall mean and $w_L = P_{\text{level}}/(P_{\text{level}}+D_{\text{level}}/D')$. Under the model the expected squared errors in bin $k$ are
+\begin{equation}
+  \text{(i)}\; \Cb+\Cu, \quad \text{(ii)}\; \Cu\Big(1+\tfrac{1}{D'}\Big), \quad \text{(iii)}\; \Cu\Big(1+\tfrac{w_{D'}}{D'}\Big), \quad \text{(iv)}\; \Cb+\Cu-\tfrac{2w_L}{48}(\Cb\one)_k+w_L P_{\text{level}},
+  \label{eq:mse}
+\end{equation}
+with $\Cb$ and $\Cu$ at $(k,k)$. Rule: for each predictor, the observed mean squared error summed over bins is within 5\% of the predicted sum. The 48 per-bin ratios are shown in a figure without a rule, because with 48 bins some fall outside 5\% by chance. H3 compares (iii) with (iv).
+
+\textbf{V3, replication.} Fit everything separately on 2011--12 and 2013--14. Rules: the shares averaged over bins differ by less than 0.03, and person PC1 agrees with $|\cos| > 0.9$. PC2 and PC3 are compared only descriptively, because their order can swap when their eigenvalues are close.
+
+\section{Uncertainty and sensitivity}
+
+\textbf{Uncertainty.} All intervals come from a bootstrap over participants (1,000 resamples). Because all estimators are averages of bin summaries, one resample takes about a second. A participant drawn twice gets two new IDs, so that its copies are not counted as two days of one person. Eigenvectors are sign-aligned to the full-sample ones, and negative eigenvalues are set to zero. The bootstrap ignores the NHANES sampling design, so the intervals describe the analysed sample, not the US population.
+
+\textbf{Core sensitivity analyses.}
+\begin{itemize}
+  \item S1, waking minutes only: removes the night floor where the device's idle sleep mode records zero.
+  \item S2, 10- and 60-minute bins (a bin mean needs half of its minutes): shows how much the split depends on the bin width.
+  \item S3, other valid-day rules (at least 3 days; 8 instead of 10 hours): the 10-hour rule removes low-wear days, which can inflate reliability.
+\end{itemize}
+
+\textbf{Optional, only if time remains:} survey weights; a day-of-week mean; a weekday-against-weekend split; demographics (age, sex, BMI) as fixed effects (``C-lite''); daily step counts.
+
+\section{Bias and limitations}
+
+\begin{itemize}
+  \item \textbf{Measurement.} Zero MIMS at night comes from the device's battery-saving idle mode, not from true stillness. The wrist records arm movement, not whole-body movement. Device calibration differences end up in the person level. The wear status is predicted by an algorithm and can be wrong.
+  \item \textbf{Selection.} The 10-hour rule removes low-wear days and less compliant people, in the direction that inflates reliability (S3).
+  \item \textbf{Missing minutes.} Non-wear is more common at night (in the first 601 participants, 8--9\% of night minutes against 3--4\% at midday) and may depend on activity. The EDA shows the missing share by clock hour and by number of valid days.
+  \item \textbf{Design.} ``Stable'' means stable within one week, not across seasons. Days may not be exchangeable (V1, V2).
+  \item \textbf{Population.} Estimates describe the analysed sample. Survey weights are optional.
+\end{itemize}
+
+\section{What goes into the report and the defense}
+
+\textbf{Report (5--8 pages).} Introduction (question, H1--H3), related work (reliability studies, papers 1, 2 and 4), data, methods (\cref{eq:model,eq:identity,eq:moments,eq:rbin,eq:rday}), results, discussion, limitations.
+
+\textbf{Figures and tables.}
+\begin{enumerate}
+  \item Sample flow, example participants (as in \cref{fig:bins}) and the missing share by clock hour.
+  \item Mean daily curves by day type.
+  \item Person, day and minute shares over 24 hours (the main figure).
+  \item Person and day shapes (FPCA), with the pooled FPCA of B2.
+  \item Reliability against number of days, with the V1 points.
+  \item V2 (including H3) and V3 results.
+\end{enumerate}
+Tables: participant characteristics; the variance partition against baseline B1; reliability, $D^\ast$ and the hypotheses; validation rules and sensitivity analyses.
+
+\textbf{Code.} One Python script with all functions and one notebook that runs them in order, as the course asks; data and a README with the CDC links. The notebook should run in under 30 minutes on a laptop.
+
+\textbf{Defense (about 10 minutes, 9 slides).} Question; data; the model; the ICC curve; level against timing; reliability and H1--H2; H3 and validation; limitations; take-home message.
+
+\section{Is the plan too complex?}
+
+The first version was. It had four hypotheses, five validation checks, eight sensitivity analyses and 48 separate model fits, and two independent reviews found that some of its checks could not fail. This version keeps three hypotheses, three checks and three sensitivity analyses. The rest is optional. A second review of this version found all formulas correct and tightened four rules so that they do not fail by chance.
+
+Every method in the core comes from the course (\cref{tab:course}). The mathematics is means, variances, covariances, one eigen-decomposition and one random-intercept model. The new part is how the pieces fit together, not a new method. Each piece can be explained in one or two sentences, which is what the defense needs.
+
+\begin{table}[!htb]
+  \centering
+  \caption{Each method in the core plan and where it appears in the course material. Page numbers refer to \texttt{lecs/weeks\_2\_to\_7\_combined.pdf}.}
+  \label{tab:course}
+  \begin{tabularx}{\linewidth}{@{}L L@{}}
+    \toprule
+    Method in this plan & Course source \\
+    \midrule
+    Random-intercept model, ICC (\cref{eq:icc}) & Project guide section 4.3; week 5, p.~217 \\
+    Person and day covariance by moments (\cref{eq:moments}) & Week 5, p.~242--243 (Di et al.\ 2009) \\
+    FPCA, eigenfunctions, $\mu\pm2\sqrt{\lambda}\phi$ (\cref{eq:eigen}) & Week 5, p.~231--236 and p.~240--241 \\
+    Reliability of a $D$-day average (\cref{eq:rbin,eq:rday}) & Week 7, p.~350--351 \\
+    Shrinkage weight $w_D$ (V2) & Week 5, p.~220--221 \\
+    Known-people validation, earlier days predict later days (V2) & Week 5, p.~252--253 \\
+    Weekday and weekend as day type & Week 7, p.~352 \\
+    Bootstrap that respects the repeated-measures structure & Week 2, p.~52 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Options compared}
+
+Scores are judgements from 1 to 10 against the course requirements. The defense is worth 30 of the project's 50 points and the report 20, so the last row weights ``easy to defend'' 1.5 times.
+
+A+B wins because B is not extra work: it reads the same two matrices as A and adds the level--timing result and the shapes. A alone is the easiest to defend. C fits into A+B only as the optional ``C-lite'' step, where age, sex and BMI enter $\mu$ as fixed effects and the drop in $\Cb$ shows how much of the person differences they explain.
+
+\begin{table}[H]
+  \centering\small
+  \caption{A is the time-of-day decomposition alone, B adds the shapes and the level--timing split from the same matrices, C adds demographics as explanations of person differences.}
+  \label{tab:options}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Course requirement & A alone & A+B & A+C \\
+    \midrule
+    Answers M8 as written & 9 & 10 & 9 \\
+    Clear question, decidable hypotheses & 8 & 9 & 8 \\
+    Exploratory data analysis & 8 & 8 & 8 \\
+    Model suited to the data & 7 & 9 & 7 \\
+    Meaningful baseline & 7 & 9 & 7 \\
+    Validation & 8 & 9 & 8 \\
+    Uncertainty & 8 & 8 & 8 \\
+    Bias discussion & 7 & 7 & 8 \\
+    Scientific and clinical relevance & 7 & 8 & 8 \\
+    Advanced method compared with a simpler one & 5 & 9 & 5 \\
+    Easy to defend at MSc level & 9 & 7 & 8 \\
+    Data effort and reproducibility & 9 & 9 & 8 \\
+    \midrule
+    Mean & 7.7 & 8.5 & 7.7 \\
+    Mean, ``easy to defend'' weighted 1.5 times & 7.7 & 8.4 & 7.7 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Decisions for you}
+
+\begin{table}[H]
+  \centering\small
+  \begin{tabularx}{\linewidth}{@{}l L L L@{}}
+    \toprule
+    & Decision & Recommended & Alternatives \\
+    \midrule
+    D1 & Population & Adults 20+ & 50+; all ages by group \\
+    D2 & Bin width & 30 minutes, with 10 and 60 in S2 & 10 or 60 as the main width \\
+    D3 & Sleep minutes & Keep them for 24-hour curves; waking-only in S1 & Waking-only as the main analysis \\
+    D4 & Optional analyses & Only after the core is finished & Add some to the core \\
+    D5 & Thresholds & As in \cref{tab:hyp} and the validation rules & Your own, fixed before any result \\
+    D6 & Python environment & A uv project & requirements.txt with a venv \\
+    D7 & Instructor & Send the summary before the analysis starts & Start without approval \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{thebibliography}{9}\small\raggedright
+\bibitem[Dillon et~al.(2016)]{dillon2016} C.~B. Dillon, A.~P. Fitzgerald, P.~M. Kearney, et~al. Number of days required to estimate habitual activity using wrist-worn GENEActiv accelerometer: a cross-sectional study. \emph{PLoS ONE} 11(5):e0109913, 2016. doi:10.1371/journal.pone.0109913.
+\bibitem[Hart et~al.(2011)]{hart2011} T.~L. Hart, A.~M. Swartz, S.~E. Cashin, S.~J. Strath. How many days of monitoring predict physical activity and sedentary behaviour in older adults? \emph{Int.\ J.\ Behav.\ Nutr.\ Phys.\ Act.} 8:62, 2011. doi:10.1186/1479-5868-8-62.
+\bibitem[Jaeschke et~al.(2018)]{jaeschke2018} L.~Jaeschke, A.~Steinbrecher, S.~Jeran, S.~Konigorski, T.~Pischon. Variability and reliability study of overall physical activity and activity intensity levels using 24~h-accelerometry-assessed data. \emph{BMC Public Health} 18:530, 2018. doi:10.1186/s12889-018-5415-8.
+\bibitem[Matthews et~al.(2002)]{matthews2002} C.~E. Matthews, B.~E. Ainsworth, R.~W. Thompson, D.~R. Bassett. Sources of variance in daily physical activity levels as measured by an accelerometer. \emph{Med.\ Sci.\ Sports Exerc.} 34(8):1376--1381, 2002. doi:10.1097/00005768-200208000-00021.
+\bibitem[Trost et~al.(2005)]{trost2005} S.~G. Trost, K.~L. McIver, R.~R. Pate. Conducting accelerometer-based activity assessments in field-based research. \emph{Med.\ Sci.\ Sports Exerc.} 37(11 Suppl):S531--S543, 2005. doi:10.1249/01.mss.0000185657.86065.98.
+\end{thebibliography}
+
+\end{document}

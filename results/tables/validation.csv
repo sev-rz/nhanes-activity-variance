@@ -1,0 +1,10 @@
+,estimate,low,high,rule,passed
+V1: observed minus predicted split-half correlation,-0.04326336111385842,-0.05477941937243244,-0.03492626359872763,|gap| < 0.02,False
+"V2: population mean, observed / expected error",1.0160960742109022,1.0065327355931633,1.0257267672254018,within 0.95-1.05,True
+"V2: raw personal mean, observed / expected error",1.1406882608355675,1.1263776467721967,1.154109856589536,within 0.95-1.05,False
+"V2: shrunken mean (iii), observed / expected error",1.119560854240669,1.1060702509017675,1.1318205852154273,within 0.95-1.05,False
+"V2: scalar model (iv), observed / expected error",1.0306544173196537,1.0204922873527589,1.0403694052192327,within 0.95-1.05,True
+"V3: person share, difference between cycles",0.0011494994659365654,,,< 0.03,True
+"V3: day share, difference between cycles",0.0013247004205662605,,,< 0.03,True
+"V3: minute share, difference between cycles",0.00017520095462980612,,,< 0.03,True
+"V3: person PC1, |cos| between cycles",0.996751131345662,,,> 0.9,True

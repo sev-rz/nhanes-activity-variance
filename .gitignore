@@ -1,0 +1,29 @@
+# Commit what a person wrote, not what a program can download or rebuild.
+
+# Raw CDC files (17.5 GB) and processed minute matrices (276 MB): see data/*/README.md
+data/raw/*
+data/processed/*
+!data/raw/README.md
+!data/processed/README.md
+
+# Python environment, LaTeX and notebook leftovers
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*_pages/
+*.log
+*.aux
+*.out
+.DS_Store
+
+# Internal working notes stay local
+notes/
+
+# PDFs are built next to their sources; the committed copies are in reports/pdf/
+reports/report/*.pdf
+reports/guide/*.pdf
+reports/slides/*.pdf
+
+trash/
+*.blg
